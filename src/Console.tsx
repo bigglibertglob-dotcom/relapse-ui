@@ -62,6 +62,7 @@ export const Console = memo(function Console({
 		[follow, auto] = useState(true);
 	const list = useRef<HTMLDivElement>(null);
 	const input = useRef<HTMLInputElement>(null);
+	const filterButton = useRef<HTMLButtonElement>(null);
 
 	useEffect(() => {
 		if (searching) input.current?.focus();
@@ -121,6 +122,7 @@ export const Console = memo(function Console({
 	function reset() {
 		query("");
 		search(false);
+		filterButton.current?.focus();
 	}
 
 	useEffect(() => {
@@ -180,6 +182,7 @@ export const Console = memo(function Console({
 						<ListFilter />
 						<input
 							ref={input}
+							aria-label={`Filter ${view.toLowerCase()}`}
 							placeholder={"Filter " + view.toLowerCase()}
 							value={filter}
 							onChange={(e) => query(e.target.value)}
@@ -187,7 +190,7 @@ export const Console = memo(function Console({
 								if (e.key === "Escape") reset();
 							}}
 						/>
-						<small>{total} matches</small>
+						<small role="status">{total} matches</small>
 					</label>
 				) : (
 					<div className="grow" />
@@ -195,6 +198,7 @@ export const Console = memo(function Console({
 				<div className="tools row">
 					<button
 						type="button"
+						ref={filterButton}
 						title={searching ? "Close filter" : "Filter messages"}
 						onClick={() => (searching ? reset() : search(true))}
 					>

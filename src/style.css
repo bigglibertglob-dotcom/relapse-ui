@@ -67,9 +67,9 @@ main {
 	--green: #169c65;
 	--red: #d93b50;
 	--yellow: #c77b10;
-	--top: 38px;
-	--sub: 35px;
-	--chrome: calc(var(--top) + var(--sub));
+	--top: 48px;
+	--sub: 38px;
+	--chrome: var(--top);
 	color-scheme: dark;
 	background: var(--bg);
 	color: var(--fg);
@@ -108,8 +108,8 @@ main.Light {
 }
 
 main:not(.compact) {
-	--top: 44px;
-	--sub: 40px;
+	--top: 54px;
+	--sub: 42px;
 }
 
 /* Nothing behind the panels, so the desktop shows through the clear window */
@@ -138,9 +138,7 @@ main.see-through {
 	width: calc(100% + 96px);
 	height: calc(100% + 96px);
 	opacity: var(--bg-opacity);
-	/* Everything above the wallpaper is glass, so blurring it once here looks
-	   the same as blurring it behind every panel, at a fraction of the cost. */
-	filter: blur(max(var(--bg-blur), var(--blur)));
+	filter: blur(var(--bg-blur));
 }
 .backdropMedia {
 	display: block;
@@ -161,7 +159,6 @@ main.see-through {
 }
 
 main > header,
-main > .subbar,
 main > .body {
 	position: relative;
 	z-index: 2;
@@ -233,7 +230,7 @@ dialog > button {
 }
 
 main
-	:is(
+	:where(
 		header,
 		.subbar,
 		aside,
@@ -340,7 +337,27 @@ main button:disabled {
 	cursor: default;
 }
 
-main :is(header, .subbar, aside, dialog, .segmented, .pillRow, .themeTabs, .quickRadius) button.selected,
+/* Keep a dependable baseline ring even when enhanced focus styling is off. */
+main button:focus-visible,
+main input:focus-visible,
+main select:focus-visible,
+main textarea:focus-visible {
+	outline: 1px solid color-mix(in srgb, var(--ink) 72%, var(--fg));
+	outline-offset: 1px;
+}
+
+main
+	:is(
+		header,
+		.subbar,
+		aside,
+		dialog,
+		.segmented,
+		.pillRow,
+		.themeTabs,
+		.quickRadius
+	)
+	button.selected,
 .file.selected,
 .recentItem.selected {
 	background: var(--tint);
@@ -388,20 +405,29 @@ main > .grow {
 }
 
 .topbar b {
-	font-size: 13px;
+	font-size: 16px;
 	font-weight: 650;
 	color: var(--bright);
 	letter-spacing: -0.2px;
 	margin-left: 2px;
 }
 
-.topbar .subMeta {
-	font-size: 11.5px;
-	color: var(--muted);
-	max-width: 260px;
+.topbar > .grow {
+	height: 100%;
 }
-
-.topbar i,
+.topbar .brand {
+	flex: none;
+}
+.topbar .commandMini {
+	width: clamp(240px, 27vw, 360px);
+	justify-content: flex-start;
+	height: 30px !important;
+}
+.commandMini span {
+	flex: 1;
+	text-align: left;
+}
+.topbar > i,
 .paneFoot i {
 	width: 1px;
 	height: 14px;
@@ -444,58 +470,6 @@ main > .grow {
 	color: #fff;
 }
 
-/* The colors swap: a white disc grows out from the corner behind the logo */
-main .mark {
-	position: relative;
-	display: grid;
-	place-items: center;
-	width: var(--mark);
-	height: var(--mark);
-	padding: 0;
-	flex: none;
-	overflow: hidden;
-	border-radius: calc(var(--mark) * 0.27);
-	background: #2b2d31;
-}
-.mark:before {
-	content: "";
-	position: absolute;
-	left: -75%;
-	top: -75%;
-	width: 250%;
-	height: 250%;
-	border-radius: 50%;
-	background: #fefefe;
-	transform: translate(-30%, 30%) scale(0);
-	transition: transform calc(var(--dur-med) * 2) var(--ease);
-}
-main .mark svg {
-	position: relative;
-	width: calc(var(--mark) * 0.66);
-	height: calc(var(--mark) * 0.66);
-	fill: #fefefe;
-	overflow: visible;
-	transition: fill calc(var(--dur-med) * 1.4) var(--ease);
-}
-.mark path {
-	transition: transform calc(var(--dur-med) * 2) var(--ease);
-}
-main .mark:hover {
-	background: #2b2d31;
-}
-.mark:hover:before {
-	transform: none;
-}
-main .mark:hover svg {
-	fill: #2b2d31;
-}
-.mark:hover path:first-child {
-	transform: translate(-500px, 500px);
-}
-.mark:hover path:last-child {
-	transform: translate(350px, -350px);
-}
-
 /* Version, bottom left */
 .sideFoot {
 	flex: none;
@@ -521,14 +495,13 @@ main .mark:hover svg {
 	height: 100%;
 	padding: 0 8px;
 	gap: 3px;
-	border-right: 1px solid var(--edge);
 	color: var(--muted);
 }
 
-.navCluster button {
-	height: 26px;
-	padding: 0 8px;
-	font-size: 11.5px;
+main .navCluster button {
+	height: 30px;
+	padding: 0 9px;
+	font-size: 12px;
 	font-weight: 500;
 	border-radius: var(--radius-sm);
 	flex: none;
@@ -581,8 +554,8 @@ main .mark:hover svg {
 }
 
 .tabs .tab button:nth-child(2) {
-	width: 18px;
-	height: 18px;
+	width: 22px;
+	height: 22px;
 	padding: 0;
 	margin-left: 3px;
 }
@@ -592,11 +565,11 @@ main .mark:hover svg {
 	height: 12px;
 }
 
-.dirty:not(:hover) svg {
+.dirty:not(:hover, :focus-visible) svg {
 	display: none;
 }
 
-.dirty:not(:hover):before {
+.dirty:not(:hover, :focus-visible):before {
 	content: "";
 	background: var(--ink);
 	width: 6px;
@@ -619,15 +592,27 @@ main .mark:hover svg {
 	min-height: 0;
 }
 
-main.floating .body {
-	padding: 6px;
-	gap: 6px;
+main.floating :is(.sidebar, .subbar, .output, .actions, .paneFoot, .topbar) {
+	border-color: color-mix(in srgb, var(--edge) 80%, var(--muted));
 }
-main.floating aside.sidebar,
-main.floating .workspace {
-	border: 1px solid var(--edge);
-	border-radius: var(--radius-lg);
-	overflow: hidden;
+.explorerHeading {
+	flex: none;
+	height: calc(var(--sub) - 10px);
+	padding: 0 6px;
+	justify-content: space-between;
+	gap: 12px;
+	color: var(--muted);
+}
+.explorerHeading b {
+	font-size: 10.5px;
+	text-transform: uppercase;
+	letter-spacing: 1px;
+}
+.explorerHeading button.openFolder {
+	padding: 0;
+	width: 24px;
+	height: 24px;
+	color: var(--muted);
 }
 
 aside.sidebar,
@@ -664,6 +649,10 @@ aside.sidebar {
 
 .input:focus-within {
 	border-color: var(--ink);
+}
+/* The surrounding field already draws the focus indicator. */
+main .input input:focus-visible {
+	outline: none;
 }
 
 .input input,
@@ -793,29 +782,6 @@ dialog input {
 	text-align: left;
 }
 
-.createPair {
-	flex-wrap: wrap;
-	gap: 6px;
-	margin-top: 8px;
-}
-
-.createPair button {
-	/* Stacks in a narrow sidebar instead of spilling into the scrollbar */
-	flex: 1 0 max-content;
-	height: 27px !important;
-	font-size: 11.5px;
-	font-weight: 500;
-	background: var(--panel-surface) !important;
-	border: 1px solid var(--edge) !important;
-	border-radius: var(--radius) !important;
-	color: var(--fg);
-}
-
-.createPair button:hover {
-	border-color: var(--ink) !important;
-	color: var(--bright);
-}
-
 /* ── Sidebar Plugin Accordions ────────────────────────────────────────────── */
 .pluginCard {
 	background: var(--panel-surface);
@@ -935,6 +901,7 @@ dialog input {
 
 /* ── Folder Tree ──────────────────────────────────────────────────────────── */
 .treeHead {
+	gap: 3px;
 	text-transform: none;
 	letter-spacing: 0;
 	font-size: 11.5px;
@@ -944,10 +911,26 @@ dialog input {
 }
 
 .treeHead button {
-	width: 22px;
-	height: 22px !important;
+	width: 24px;
+	height: 24px !important;
 	padding: 0 !important;
 	color: var(--muted);
+}
+.treeHead button.treeTitle {
+	justify-content: flex-start;
+	font-weight: 650;
+	font-size: 12px;
+	color: var(--bright);
+}
+.treeHead button svg {
+	width: 14px;
+	height: 14px;
+}
+.treeBody > div > .folder {
+	font-weight: 550;
+}
+.file.selected {
+	box-shadow: inset 2px 0 var(--ink);
 }
 
 .folder,
@@ -961,7 +944,7 @@ aside.sidebar .folder {
 	width: 100%;
 	justify-content: flex-start;
 	gap: 5px;
-	font-size: 11.5px;
+	font-size: 12px;
 }
 
 .folder svg:first-child {
@@ -990,7 +973,7 @@ aside.sidebar .folder {
 	justify-content: flex-start;
 	padding: 0;
 	height: 26px;
-	font-size: 11.5px;
+	font-size: 12px;
 	background: none !important;
 }
 
@@ -1030,8 +1013,11 @@ aside.sidebar .folder {
 
 /* ── Editor Workspace, Breadcrumb, Split Panes & Per-Pane Footer ──────────── */
 article.workspace {
-	background: var(--bg-surface);
+	container-type: inline-size;
 	min-width: 0;
+}
+.workspace .empty {
+	background: var(--bg-surface);
 }
 
 .panes {
@@ -1041,6 +1027,7 @@ article.workspace {
 }
 
 .document {
+	container-type: inline-size;
 	height: 100%;
 	display: flex;
 	flex-direction: column;
@@ -1063,7 +1050,6 @@ article.workspace {
 	color: var(--muted);
 	font-size: 11px;
 	border-bottom: 1px solid var(--edge);
-	background: var(--bg-surface);
 	flex: none;
 }
 
@@ -1125,6 +1111,7 @@ article.workspace {
 }
 
 .paneFoot {
+	white-space: nowrap;
 	height: 24px;
 	padding: 0 12px;
 	gap: 6px;
@@ -1178,26 +1165,23 @@ article.workspace {
 	flex: none;
 	display: flex;
 	flex-direction: column;
-	margin: 8px;
 	background: var(--panel-surface);
-	border: 1px solid var(--edge);
-	border-radius: var(--radius);
+	border-top: 1px solid var(--edge);
 	container-type: inline-size;
 	color: var(--fg);
 }
 .output > .horizontal {
-	top: -7px;
+	top: -3px;
 	height: 6px;
 }
 
 .views {
 	border-bottom: 1px solid var(--edge);
-	border-radius: var(--radius) var(--radius) 0 0;
 	background: var(--bar-surface);
 	padding: 0 6px 0 4px;
 	gap: 0;
 	flex: none;
-	height: 29px;
+	height: 34px;
 	color: var(--muted);
 }
 
@@ -1205,8 +1189,8 @@ main .views > button {
 	height: 100%;
 	position: relative;
 	font:
-		400 11.5px "Liberation Mono",
-		monospace;
+		500 11.5px Inter,
+		sans-serif;
 	gap: 6px;
 	padding: 0 9px;
 	border-radius: 0;
@@ -1289,13 +1273,13 @@ main .tools button.clearBtn {
 }
 
 .messages {
-	padding: 5px 0;
+	padding: 7px 0;
 	flex: 1;
 	min-height: 0;
 }
 
 main .messages .line {
-	min-height: 19px;
+	min-height: 22px;
 	height: auto;
 	width: 100%;
 	padding: 1px 12px;
@@ -1307,7 +1291,7 @@ main .messages .line {
 	text-align: left;
 	overflow-wrap: anywhere;
 	font:
-		11.5px / 17px "Liberation Mono",
+		12px / 20px "Liberation Mono",
 		"JetBrains Mono",
 		monospace;
 }
@@ -1322,7 +1306,8 @@ main .messages .line {
 }
 
 .messages .level {
-	width: 4ch;
+	width: 5ch;
+	overflow: visible;
 	flex: none;
 	font-weight: 700;
 }
@@ -1338,6 +1323,9 @@ main .messages .line {
 }
 
 .messages .line div {
+	user-select: text;
+	-webkit-user-select: text;
+	cursor: text;
 	min-width: 0;
 	flex: 1;
 }
@@ -1463,11 +1451,6 @@ main .messages .line {
 	border-color: var(--ink);
 }
 
-.actions .execute svg {
-	width: 11px;
-	height: 11px;
-}
-
 .execute[aria-disabled="true"] {
 	cursor: help;
 }
@@ -1481,10 +1464,35 @@ main .messages .line {
 	animation: popIn var(--dur-med) var(--ease);
 }
 
-.menuLayer {
+.srOnly {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+.paletteStatus {
+	color: var(--muted);
+	font-size: 11px;
+	padding: 8px 10px 2px;
+}
+dialog.menuLayer {
 	position: absolute;
 	inset: 0;
+	width: 100%;
+	height: 100%;
+	max-width: none;
+	max-height: none;
+	padding: 0;
+	margin: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
 	z-index: 16;
+}
+dialog.menuLayer::backdrop {
+	background: transparent;
+	backdrop-filter: none;
 }
 
 .tabMenu {
@@ -1510,6 +1518,7 @@ main .tabMenu button {
 }
 
 .quickPop {
+	max-height: calc(100% - var(--top) - 18px);
 	position: absolute;
 	top: calc(var(--top) + 6px);
 	right: 12px;
@@ -1539,10 +1548,11 @@ main .tabMenu button {
 	color: var(--muted);
 }
 .quickSlider span {
-	width: 78px;
+	width: 92px;
 	flex: none;
 }
 .quickSlider input {
+	min-width: 0;
 	flex: 1;
 	accent-color: var(--ink);
 	cursor: ew-resize;
@@ -1656,6 +1666,12 @@ dialog .scroll kbd {
 	flex: none;
 }
 
+.settings aside .input button {
+	width: 20px;
+	height: 20px;
+	padding: 0;
+}
+
 .settings aside h2 {
 	margin: 2px 8px 10px;
 	font-size: 17px;
@@ -1688,16 +1704,153 @@ main .settings aside > button.selected {
 	font-weight: 560;
 }
 
-.settings aside .grow + button {
+.settings aside h3 {
+	margin: 13px 10px 4px;
+	color: var(--muted);
+	font:
+		650 10px Inter,
+		sans-serif;
+	text-transform: uppercase;
+	letter-spacing: 1.1px;
+}
+.settings aside kbd {
+	margin-left: auto;
+	font:
+		11px Inter,
+		sans-serif;
+	color: var(--muted);
+}
+main .settings aside .grow + button {
 	border-top: 1px solid var(--edge);
 	border-radius: 0;
 	padding-top: 6px;
 }
 
 .options {
-	max-width: 880px;
+	max-width: 910px;
 	margin: auto;
-	padding: 22px clamp(20px, 4cqw, 52px) 48px;
+	padding: 30px clamp(24px, 4cqw, 52px) 48px;
+}
+
+.options .groupTitle {
+	margin: 24px 0 0;
+	font-size: 13.5px;
+	font-weight: 650;
+	letter-spacing: -0.15px;
+	color: var(--bright);
+}
+.options .groupTitle:first-child {
+	margin-top: 0;
+}
+.options .option:has(+ .groupTitle) {
+	border-bottom: none;
+}
+.option label {
+	cursor: pointer;
+}
+.option.shortcutRow {
+	min-height: 44px;
+	padding-block: 7px;
+}
+.shortcutRow button {
+	font:
+		11.5px "JetBrains Mono",
+		monospace;
+}
+.shortcutRow .error {
+	color: var(--red);
+}
+.fontSample {
+	padding: 14px 18px;
+	background: var(--bar-surface);
+	border: 1px solid var(--edge);
+	border-radius: var(--radius);
+	overflow: auto;
+	white-space: nowrap;
+}
+.fontSample div {
+	color: var(--muted);
+}
+.fontSample span {
+	color: var(--ink);
+}
+.fontSample b {
+	color: var(--green);
+	font-weight: normal;
+}
+
+.galleryHeading {
+	margin: 0 0 8px;
+}
+.galleryHeading h3 {
+	margin: 0;
+	font-size: 13px;
+	color: var(--bright);
+}
+main .galleryHeading button {
+	color: var(--ink);
+	border: none;
+	background: none;
+	padding-right: 0;
+}
+.galleryHeading button[aria-expanded="true"] svg {
+	transform: rotate(180deg);
+}
+.galleryHeading svg {
+	width: 13px;
+	height: 13px;
+}
+.themePreviews {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 12px;
+	margin-bottom: 10px;
+}
+main .themePreviews .themeCard {
+	position: relative;
+	min-width: 0;
+	height: auto;
+	padding: 0;
+	background: var(--bar-surface);
+	border: 1px solid var(--edge);
+	border-radius: var(--radius);
+	overflow: hidden;
+	text-align: left;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 0;
+}
+main .themePreviews .themeCard:hover {
+	border-color: var(--muted);
+}
+main .themePreviews .themeCard[aria-pressed="true"] {
+	border-color: var(--ink);
+	box-shadow: 0 0 0 1px var(--ink);
+	color: var(--ink);
+	background: var(--tint);
+}
+.themeCard .themeCheck {
+	position: absolute;
+	bottom: 8px;
+	right: 9px;
+	stroke-width: 2.5;
+}
+.themeCard > span {
+	padding: 8px 26px 8px 10px;
+	font-size: 12px;
+	font-weight: 600;
+}
+main .themeCard .themePreview {
+	display: block;
+	width: 100%;
+	height: auto;
+	aspect-ratio: 160 / 74;
+	border-bottom: 1px solid var(--edge);
+}
+.themeGallery {
+	max-height: 430px;
+	padding-right: 4px;
+	margin-bottom: 10px;
 }
 
 .options section + section {
@@ -1712,7 +1865,7 @@ main .settings aside > button.selected {
 	margin: 0;
 	font-weight: 650;
 	letter-spacing: -0.5px;
-	font-size: 20px;
+	font-size: 23px;
 	color: var(--bright);
 }
 
@@ -1730,6 +1883,15 @@ main .settings aside > button.selected {
 	border-bottom: 1px solid var(--edge);
 	font-size: 13px;
 	font-weight: 500;
+}
+
+.option:has(input:disabled),
+.option:has(select:disabled) {
+	color: var(--muted);
+}
+.option :disabled {
+	cursor: not-allowed;
+	opacity: 0.55;
 }
 
 .option:last-child {
@@ -1937,10 +2099,6 @@ input:focus-visible ~ .glassSample {
 	color: var(--muted) !important;
 }
 
-.profileInput {
-	width: 190px;
-}
-
 /* ── Theme Gallery, Swatches, Wallpaper Picker & Extensions ───────────────── */
 .themeSection {
 	margin-bottom: 12px;
@@ -2057,6 +2215,10 @@ main .swatches button,
 		0 0 0 4px var(--ink);
 }
 
+.swatches label:focus-within {
+	outline: 2px solid var(--ink);
+	outline-offset: 2px;
+}
 .swatches label {
 	border-radius: var(--radius-sm);
 	width: 28px;
@@ -2503,12 +2665,6 @@ h1 {
 	color: var(--bright);
 }
 
-.homeActions {
-	gap: 8px;
-	margin: 20px 0 28px;
-	flex-wrap: wrap;
-}
-
 .home section > button {
 	width: 100%;
 	justify-content: flex-start;
@@ -2540,13 +2696,6 @@ h1 {
 	margin-top: 6px;
 }
 
-.clients section {
-	max-width: 1020px;
-	padding: 0 24px;
-	margin: 4vh auto;
-}
-
-main .clients section > button.return,
 main .onlineView button.return {
 	background: none;
 	border: 0;
@@ -2556,243 +2705,10 @@ main .onlineView button.return {
 	height: 28px;
 }
 
-main .clients section > button.return:hover,
 main .onlineView button.return:hover {
 	color: var(--ink);
 }
 
-.clientTitle {
-	color: var(--muted);
-	gap: 7px;
-	margin: 14px 0 18px;
-}
-.clientTitle h2 {
-	color: var(--bright);
-	font-size: 24px;
-	font-weight: 620;
-	letter-spacing: -0.6px;
-	margin: 0;
-}
-.roster {
-	border: 1px solid var(--edge);
-	border-radius: var(--radius-lg);
-	overflow: hidden;
-	background: var(--bar-surface);
-}
-.clientRow {
-	display: grid;
-	align-items: center;
-	grid-template-columns: 1fr 1.16fr minmax(145px, 0.7fr) minmax(85px, 0.33fr);
-	padding: 16px 20px;
-	gap: 14px;
-	border-top: 1px solid var(--edge);
-}
-.clientRow.heading {
-	border: 0;
-	padding-block: 11px;
-	background: var(--panel-surface);
-	font-size: 10.5px;
-	text-transform: uppercase;
-	letter-spacing: 0.9px;
-	font-weight: 600;
-	color: var(--muted);
-}
-.clientRow .row {
-	gap: 12px;
-	min-width: 0;
-}
-.clientRow b {
-	font-size: 13.5px;
-	font-weight: 600;
-	color: var(--bright);
-}
-.clientRow small {
-	display: block;
-	margin-top: 3px;
-	color: var(--muted);
-	font-size: 11.5px;
-}
-.clientRow code {
-	font:
-		12px "Liberation Mono",
-		monospace;
-}
-.gameIcon,
-.portrait {
-	background: var(--hover);
-	flex: none;
-	border-radius: var(--radius);
-}
-.gameIcon {
-	width: 48px;
-	height: 48px;
-	object-fit: cover;
-}
-.portrait {
-	width: 52px;
-	height: 52px;
-	object-fit: contain;
-}
-.fallback {
-	display: grid;
-	place-items: center;
-	color: var(--muted);
-}
-main .clients .clientRow button.copyId {
-	display: inline-flex;
-	gap: 5px;
-	padding: 0;
-	background: none;
-	border: 0;
-	color: var(--fg);
-	height: auto;
-}
-main .clients .clientRow button.copyId:hover {
-	color: var(--ink);
-}
-main .clients .clientRow button.artButton {
-	display: flex;
-	flex: none;
-	height: auto;
-	padding: 0;
-	cursor: zoom-in;
-	border-radius: var(--radius);
-	border: 0;
-}
-.artDialog {
-	margin: auto;
-	border-radius: var(--radius-lg);
-	background: var(--bar);
-	border: 1px solid var(--edge);
-	padding: 12px;
-	box-shadow: 0 20px 70px #0006;
-}
-.artDialog img {
-	display: block;
-	border-radius: var(--radius);
-	width: min(420px, 58vh);
-	height: auto;
-}
-.artDialog button {
-	position: absolute;
-	right: 16px;
-	top: 16px;
-	background: var(--panel);
-	border-radius: 50%;
-	width: 30px;
-	height: 30px;
-}
-.clients .feedError {
-	grid-column: 1 / -1;
-	color: var(--yellow);
-}
-.clients .clientTarget {
-	width: 22px;
-	height: 22px;
-	padding: 0;
-	flex: none;
-	border-radius: 6px;
-	border: 1px solid var(--edge);
-	background: var(--panel-surface);
-	color: var(--bright);
-}
-.clients .clientTarget.selected {
-	background: color-mix(in srgb, var(--accent) 28%, transparent);
-	border-color: var(--ink);
-	color: var(--ink);
-}
-.clients .clientTarget svg {
-	width: 13px;
-	height: 13px;
-}
-.clients .clientMeta {
-	min-width: 0;
-}
-.clients .clientNameRow {
-	gap: 8px;
-	flex-wrap: wrap;
-}
-.clients .badge {
-	display: inline-flex;
-	align-items: center;
-	padding: 2px 7px;
-	border-radius: 99px;
-	font-size: 10.5px;
-	font-weight: 600;
-	border: 1px solid var(--edge);
-	background: var(--panel-surface);
-	color: var(--muted);
-}
-.clients .badgeReady {
-	color: var(--green);
-	border-color: color-mix(in srgb, var(--green) 40%, transparent);
-	background: color-mix(in srgb, var(--green) 12%, transparent);
-}
-.clients .badgeWait {
-	color: var(--yellow);
-	border-color: color-mix(in srgb, var(--yellow) 40%, transparent);
-	background: color-mix(in srgb, var(--yellow) 12%, transparent);
-}
-.clients .badgeDefault {
-	color: var(--ink);
-	border-color: color-mix(in srgb, var(--accent) 40%, transparent);
-	background: color-mix(in srgb, var(--accent) 14%, transparent);
-}
-.clients .clientEmpty {
-	padding: 18px 20px;
-	gap: 12px;
-	color: var(--muted);
-}
-.clients .clientEmpty b {
-	display: block;
-	color: var(--fg);
-	font-size: 13px;
-}
-.clients .clientEmpty small {
-	display: block;
-	margin-top: 3px;
-}
-.clients .profilesHead {
-	margin-top: 26px;
-}
-.clients .profilesHead h3 {
-	margin: 0;
-	font-size: 16px;
-	font-weight: 600;
-}
-.clients .joinTargetBar {
-	gap: 8px;
-	margin: 10px 0 12px;
-}
-.clients .relapseInput {
-	height: 30px;
-	padding: 0 10px;
-	border-radius: var(--radius);
-	border: 1px solid var(--edge);
-	background: var(--panel-surface);
-	color: var(--fg);
-	font-size: 12px;
-	min-width: 170px;
-}
-.clients .relapseInput:focus {
-	outline: none;
-	border-color: var(--ink);
-}
-.clients .profileRow {
-	padding: 14px 20px;
-	gap: 14px;
-	border-top: 1px solid var(--edge);
-}
-.clients .profileRow:first-child {
-	border-top: 0;
-}
-.clients .profileActions {
-	gap: 6px;
-	flex: none;
-}
-.clients .targetedRow {
-	background: color-mix(in srgb, var(--accent) 5%, transparent);
-}
 .autoFoot {
 	gap: 6px;
 	margin-top: 6px;
@@ -2841,7 +2757,18 @@ main .clients .clientRow button.artButton {
 	margin: 16px 0 -18px auto;
 }
 
-.noresults:not(:only-child) {
+.noresults {
+	display: grid;
+	justify-items: center;
+	gap: 12px;
+	padding-block: 15vh;
+	color: var(--muted);
+}
+main .noresults > svg {
+	width: 28px;
+	height: 28px;
+}
+.options section ~ .noresults {
 	display: none;
 }
 
@@ -2887,12 +2814,37 @@ main .settings,
 }
 
 /* ── Responsive Container Queries (down to 770px min window) ──────────────── */
-@container (max-width: 1060px) {
-	.topbar .subMeta,
-	.commandMini span,
-	.commandMini kbd {
+@container (max-width: 1120px) {
+	.topbar .commandMini {
+		width: auto;
+	}
+	.commandMini span {
 		display: none;
 	}
+}
+@container (max-width: 940px) {
+	.navCluster button:not(.selected) span {
+		display: none;
+	}
+}
+@container (max-width: 655px) {
+	.navCluster button span,
+	.topbar .brand b {
+		display: none;
+	}
+}
+@container (max-width: 760px) {
+	.topbar .commandMini kbd {
+		display: none;
+	}
+	main .navCluster button {
+		padding: 0 6px;
+	}
+	.topbar {
+		gap: 2px;
+	}
+}
+@container (max-width: 730px) {
 	.actions > button span,
 	.clientStatus small {
 		display: none;
@@ -2900,18 +2852,12 @@ main .settings,
 }
 
 @container (max-width: 880px) {
-	.navCluster button span {
-		display: none;
-	}
-	.navCluster {
-		width: auto !important;
-	}
 	.settings aside {
 		width: 176px;
 		padding: 10px 8px;
 	}
 	.options {
-		padding: 16px;
+		padding: 20px 24px 36px;
 	}
 	.quickRadius {
 		display: none;
@@ -2919,10 +2865,57 @@ main .settings,
 	.option input[type="range"] {
 		width: 104px;
 	}
-	.clients .clientRow {
-		grid-template-columns: 1fr 1.15fr 118px 60px;
-		padding: 12px;
+}
+
+@container (max-width: 790px) {
+	.bgPickerBlock .option,
+	.extHead {
+		flex-wrap: wrap;
 		gap: 8px;
+	}
+	.bgPickerBlock .option > div:first-child {
+		flex-basis: 100%;
+	}
+	.segmented {
+		flex-wrap: wrap;
+	}
+	.themePreviews {
+		gap: 8px;
+	}
+}
+@container (max-width: 640px) {
+	.settings.row {
+		flex-direction: column;
+	}
+	.settings aside {
+		flex-direction: row;
+		width: 100%;
+		align-items: center;
+		padding: 6px 8px;
+		border: 0;
+		border-bottom: 1px solid var(--edge);
+	}
+	.settings aside :is(h2, h3, .grow, kbd) {
+		display: none;
+	}
+	.settings aside .input {
+		width: 155px;
+		margin: 0;
+	}
+	.options {
+		padding: 16px;
+	}
+	.option {
+		flex-wrap: wrap;
+	}
+	.option > div:first-child {
+		min-width: min(170px, 100%);
+	}
+	.swatches {
+		flex-wrap: wrap;
+	}
+	.themePreviews {
+		grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
 	}
 }
 
@@ -2934,5 +2927,44 @@ main .settings,
 	}
 	.messages .line > b {
 		display: none;
+	}
+}
+@container (max-width: 600px) {
+	main .views > button {
+		padding: 0 5px;
+	}
+	main .tools .clearBtn {
+		padding: 0 5px;
+	}
+	.clearBtn span,
+	.views > button svg {
+		display: none;
+	}
+}
+@container (max-width: 285px) {
+	.paneFoot i,
+	.paneFoot span:nth-child(3),
+	.paneFoot span:nth-child(5) {
+		display: none;
+	}
+	.paneFoot {
+		padding: 0 6px;
+	}
+}
+@container (max-width: 440px) {
+	.crumb .crumbSeg:not(:nth-last-child(-n + 4)) {
+		display: none;
+	}
+	.crumb .crumbSeg:first-of-type + .crumbSeg svg {
+		display: none;
+	}
+}
+@container (max-width: 325px) {
+	.crumb .crumbSeg,
+	.crumb > svg {
+		display: none;
+	}
+	.crumb {
+		padding: 0 6px;
 	}
 }

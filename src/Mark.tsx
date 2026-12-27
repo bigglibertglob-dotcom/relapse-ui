@@ -1,4 +1,5 @@
-/** The Relapse logo: white on dark gray, trading colors on hover. */
+import "./Mark.css";
+
 export function Mark({
 	size = 26,
 	onClick,
@@ -19,6 +20,7 @@ export function Mark({
 			className="mark"
 			style={style}
 			title="Relapse home"
+			aria-label="Relapse home"
 			onClick={onClick}
 		>
 			{art}

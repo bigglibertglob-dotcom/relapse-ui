@@ -1,4 +1,4 @@
-import type { ThemeDef } from "./themes";
+import { parseThemeExtension, type ThemeDef, themeFor } from "./themes.ts";
 
 export const shortcuts: Record<string, string> = {
 	palette: "Ctrl+K",
@@ -59,6 +59,7 @@ export const defaults = {
 	// Animations & Performance
 	motion: true,
 	animPreset: "smooth",
+	tabMotion: "subtle",
 	perfMode: false,
 	lintDelay: 350,
 
@@ -99,13 +100,11 @@ export const defaults = {
 	doubleClickNewTab: true,
 
 	// Behavior & Roblox
-	start: "Editor",
 	splash: false,
 	confirm: true,
 	confirmClose: true,
 	notify: true,
 	launch: "Desktop",
-	robloxUser: "piercedmyheart4z",
 	redirectOutput: true,
 	launcherPath: "",
 
@@ -129,33 +128,198 @@ export const defaults = {
 
 export type Prefs = typeof defaults;
 
+export const ranges: Partial<Record<keyof Prefs, [number, number, number]>> = {
+	scale: [85, 115, 5],
+	radius: [0, 18, 1],
+	surfaceOpacity: [15, 100, 1],
+	opacity: [55, 100, 1],
+	blur: [0, 36, 1],
+	bgOpacity: [5, 100, 1],
+	bgBlur: [0, 30, 1],
+	bgDim: [0, 85, 1],
+	size: [9, 24, 0.01],
+	lineHeight: [12, 36, 1],
+	indent: [1, 8, 1],
+	lintDelay: [150, 1500, 50],
+	limit: [1, 25, 1],
+};
+
+export const choices: Partial<Record<keyof Prefs, string[]>> = {
+	bgMode: ["none", "desktop", "preset", "image", "holiday"],
+	bgFit: ["cover", "contain", "repeat", "center"],
+	holidayIntensity: ["subtle", "normal", "festive"],
+	font: [
+		"Liberation Mono",
+		"JetBrains Mono",
+		"Fira Code",
+		"Cascadia Code",
+		"Consolas",
+		"Menlo",
+		"monospace",
+	],
+	lineNumberMode: ["on", "relative", "off"],
+	syntax: ["Relapse", "Monaco"],
+	cursorStyle: ["line", "block", "underline", "line-thin"],
+	cursorBlink: ["smooth", "blink", "phase", "expand", "solid"],
+	whitespace: ["none", "selection", "boundary", "all"],
+	animPreset: ["smooth", "snappy", "bouncy", "minimal", "off"],
+	tabMotion: ["off", "subtle", "smooth", "expressive"],
+	autoSave: ["off", "delay", "blur"],
+	launch: ["Desktop", "Browser"],
+};
+
+export function shortcutError(
+	keys: Prefs["keys"],
+	action: string,
+	key: string,
+	labels: Record<string, string> = {},
+) {
+	if (!/^(Ctrl\+|Alt\+).+/.test(key)) return "Include Ctrl, Command or Alt.";
+	const button = key.replace(/^(?:Ctrl\+(?:Alt\+)?|Alt\+)(?:Shift\+)?/, "");
+	if (
+		!(button.length === 1 && button === button.toUpperCase()) &&
+		!/^(?:F(?:[1-9]|1\d|2[0-4])|Enter|Delete|Backspace|Insert|Home|End|PageUp|PageDown|Arrow(?:Up|Down|Left|Right))$/.test(
+			button,
+		)
+	)
+		return "Choose a letter, number, symbol or navigation key.";
+	if (
+		[
+			"Ctrl+C",
+			"Ctrl+V",
+			"Ctrl+X",
+			"Ctrl+A",
+			"Ctrl+F",
+			"Ctrl+H",
+			"Ctrl+Z",
+			"Ctrl+Y",
+			"Ctrl+M",
+			"Ctrl+Shift+Z",
+		].includes(key)
+	)
+		return "Reserved editor shortcut.";
+	const conflict = Object.keys(keys).find(
+		(other) => other !== action && keys[other] === key,
+	);
+	return conflict ? `Already used by ${labels[conflict] || conflict}.` : "";
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+/** Stored preferences recover invalid fields; explicit imports reject the whole patch. */
+function readPrefs(
+	src: Record<string, unknown>,
+	base: Prefs,
+	strict: boolean,
+): Prefs {
+	const next = { ...base };
+	function invalid(key: string) {
+		if (strict) throw Error(`Invalid setting: ${key}. No changes applied.`);
+	}
+	for (const key of Object.keys(defaults) as (keyof Prefs)[]) {
+		if (!Object.hasOwn(src, key)) continue;
+		const v = src[key];
+		if (key === "keys" || key === "plugins") {
+			if (!isRecord(v)) {
+				invalid(key);
+				continue;
+			}
+			if (key === "plugins") {
+				const plugins = { ...base.plugins };
+				for (const id of Object.keys(plugins) as (keyof PluginMap)[]) {
+					if (typeof v[id] === "boolean") plugins[id] = v[id];
+					else if (id in v) invalid(`plugins.${id}`);
+				}
+				next.plugins = plugins;
+			} else {
+				const keys = { ...base.keys };
+				for (const id of Object.keys(keys)) {
+					if (typeof v[id] === "string") keys[id] = v[id];
+					else if (id in v) invalid(`keys.${id}`);
+				}
+				// Validate after merging so exchanging two bindings is supported.
+				const bad = Object.keys(keys).find((id) =>
+					shortcutError(keys, id, keys[id]),
+				);
+				if (bad) invalid(`keys.${bad}`);
+				else next.keys = keys;
+			}
+			continue;
+		}
+		if (key === "customThemes") {
+			if (!Array.isArray(v)) {
+				invalid(key);
+				continue;
+			}
+			const custom = new Map<string, ThemeDef>();
+			for (const t of v) {
+				try {
+					if (!isRecord(t) || typeof t.id !== "string" || !t.id.trim())
+						throw Error();
+					const parsed = parseThemeExtension(JSON.stringify(t));
+					if (custom.has(parsed.id)) invalid(key);
+					custom.set(parsed.id, parsed);
+				} catch {
+					invalid(key);
+				}
+			}
+			next.customThemes = [...custom.values()];
+			continue;
+		}
+		const range = ranges[key];
+		if (
+			typeof v !== typeof defaults[key] ||
+			(typeof v === "number" &&
+				(!Number.isFinite(v) || (range && (v < range[0] || v > range[1])))) ||
+			(typeof v === "string" &&
+				choices[key] &&
+				!choices[key]?.includes(v) &&
+				!(key === "syntax" && v === "Strata")) ||
+			(key === "accent" && !/^#[0-9a-f]{6}$/i.test(String(v)))
+		) {
+			invalid(key);
+			continue;
+		}
+		Object.assign(next, { [key]: v });
+	}
+	if (themeFor(next.theme, next.customThemes).id !== next.theme) {
+		invalid("theme");
+		next.theme = defaults.theme;
+	}
+	return next;
+}
+
+export function importPrefs(raw: string, current: Prefs) {
+	const parsed: unknown = JSON.parse(raw);
+	if (
+		!isRecord(parsed) ||
+		!Object.keys(parsed).some((key) => Object.hasOwn(defaults, key))
+	)
+		throw Error("Paste an exported settings object. No changes applied.");
+	const next = readPrefs(parsed, current, true);
+	if ("animPreset" in parsed && !("motion" in parsed))
+		next.motion = next.animPreset !== "off";
+	if (typeof parsed.numbers === "boolean" && !("lineNumberMode" in parsed))
+		next.lineNumberMode = parsed.numbers ? "on" : "off";
+	if (!("bgMode" in parsed))
+		Object.assign(next, transparency(next, next.surfaceOpacity));
+	return migratePrefs(next, current.launch);
+}
+
 export function migratePrefs(
 	raw: Record<string, unknown> | null | undefined,
 	platformLaunch: string,
 ): Prefs {
-	const src = raw && typeof raw === "object" ? raw : {};
-	const merged: Prefs = {
-		...defaults,
-		launch: platformLaunch,
-		...(src as Partial<Prefs>),
-		keys: {
-			...shortcuts,
-			...((src.keys && typeof src.keys === "object"
-				? src.keys
-				: {}) as Record<string, string>),
-		},
-		plugins: {
-			...defaults.plugins,
-			...((src.plugins && typeof src.plugins === "object"
-				? src.plugins
-				: {}) as Partial<PluginMap>),
-		},
-		customThemes: Array.isArray(src.customThemes)
-			? (src.customThemes as ThemeDef[])
-			: [],
-	};
+	const src = isRecord(raw) ? raw : {};
+	const merged = readPrefs(src, { ...defaults, launch: platformLaunch }, false);
 	// The built-in palette was named after the app's previous name
 	if (merged.syntax === "Strata") merged.syntax = defaults.syntax;
+	if (!merged.motion) merged.animPreset = "off";
+	merged.motion = merged.animPreset !== "off";
+	// Preserve explicit Solid selections. Older versions only stored an opacity.
+	if (src.bgMode === "none") merged.surfaceOpacity = 100;
 	Object.assign(merged, transparency(merged, merged.surfaceOpacity));
 	// One build turned this wallpaper on by itself in place of the desktop
 	if (
@@ -170,16 +334,22 @@ export function migratePrefs(
 		merged.lineNumberMode = src.numbers ? "on" : "off";
 	}
 	merged.numbers = merged.lineNumberMode !== "off";
-	// Keep numeric fields in valid bounds
-	if (!Number.isFinite(merged.size) || merged.size < 9 || merged.size > 28)
-		merged.size = defaults.size;
-	if (
-		!Number.isFinite(merged.lineHeight) ||
-		merged.lineHeight < 12 ||
-		merged.lineHeight > 40
-	)
-		merged.lineHeight = defaults.lineHeight;
 	return merged;
+}
+
+// Profiles are snapshots of personal editor choices, independent of open documents,
+// the default folder, live splits, and machine-specific integration settings.
+export function editorProfile(p: Prefs): Partial<Prefs> {
+	const {launch, launcherPath, redirectOutput, plugins, split, customThemes, ...settings} = p;
+	return structuredClone({...settings, customThemes: customThemes.filter(t => t.id === p.theme)});
+}
+
+export function applyProfile(p: Prefs, stored: Partial<Prefs>): Partial<Prefs> {
+	const next = importPrefs(JSON.stringify(stored),p);
+	const profile = editorProfile(next);
+	const themes = new Map(p.customThemes.map(t=>[t.id,t]));
+	for(const t of profile.customThemes ?? []) themes.set(t.id,t);
+	return {...profile,customThemes:[...themes.values()]};
 }
 
 export type Doc = {
@@ -199,10 +369,13 @@ export type Issue = {
 };
 
 export const base = (id: string) => id.split(/[\\/]/).at(-1) || id;
-export const parent = (id: string) =>
-	id.slice(0, Math.max(id.lastIndexOf("/"), id.lastIndexOf("\\")));
+export function parent(id: string) {
+	const pos = Math.max(id.lastIndexOf("/"), id.lastIndexOf("\\"));
+	if (pos < 0) return "";
+	return id.slice(0, pos === 0 || (pos === 2 && id[1] === ":") ? pos + 1 : pos);
+}
 export const join = (dir: string, name: string) =>
-	dir + (dir.includes("\\") ? "\\" : "/") + name;
+	dir + (/[\\/]$/.test(dir) ? "" : dir.includes("\\") ? "\\" : "/") + name;
 export const valid = (name: string) =>
 	!!name.trim() &&
 	!/[<>:"/\\|?*\x00-\x1f]|[. ]$/.test(name) &&
@@ -212,6 +385,7 @@ export function combo(
 	e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey" | "altKey">,
 ) {
 	if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return "";
+	if (e.key === "+" && (e.ctrlKey || e.metaKey) && !e.altKey) return "Ctrl+=";
 	return [
 		e.ctrlKey || e.metaKey ? "Ctrl" : "",
 		e.altKey ? "Alt" : "",
@@ -343,7 +517,9 @@ export function transparency(
 	p: Pick<Prefs, "bgMode">,
 	surfaceOpacity: number,
 ): Partial<Prefs> {
-	return surfaceOpacity < 100 && p.bgMode === "none"
-		? { surfaceOpacity, bgMode: "desktop" }
-		: { surfaceOpacity };
+	if (surfaceOpacity === 100 && p.bgMode === "desktop")
+		return { surfaceOpacity, bgMode: "none" };
+	if (surfaceOpacity < 100 && p.bgMode === "none")
+		return { surfaceOpacity, bgMode: "desktop" };
+	return { surfaceOpacity };
 }

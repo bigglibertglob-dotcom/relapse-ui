@@ -1,0 +1,287 @@
+.explorerFilter,
+.localExplorer {
+	min-width: 0;
+}
+
+.sidebarSearch.explorerFilter {
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	gap: 4px;
+	padding-inline: 8px 4px;
+}
+
+.sidebarSearch.explorerFilter:focus-within {
+	border-color: var(--ink);
+	box-shadow: 0 0 0 2px var(--tint);
+}
+
+.explorerFilter label {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex: 1;
+	min-width: 0;
+	cursor: text;
+}
+
+.explorerFilter label input {
+	min-width: 0;
+	width: 100%;
+	border: 0;
+	background: transparent;
+	outline: none;
+}
+
+.localExplorer .sideHead {
+	min-width: 0;
+	min-height: 28px;
+	padding-inline: 4px;
+	gap: 5px;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	text-transform: none;
+}
+
+.localExplorer .treeHead {
+	padding-inline: 0;
+	gap: 1px;
+}
+
+.explorerFilter button,
+.localExplorer .treeHead button,
+.localExplorer .explorerFile > .hover {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border-radius: var(--radius-sm);
+}
+
+.localExplorer .treeHead .treeTitle {
+	flex: 1;
+	min-width: 0;
+	width: auto;
+	padding-inline-start: 4px;
+	color: var(--bright);
+	font-size: 12px;
+	font-weight: 650;
+	text-transform: none;
+}
+
+.localExplorer .treeHead button.treeTitle {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 3px;
+	background: var(--tint);
+}
+
+.localExplorer .treeTitle > span {
+	padding-inline: 4px;
+}
+
+.localExplorer :is(.treeTitle, .folder, .sideToggle) > span,
+.localExplorer .explorerFile > .grow > span,
+.localExplorer .explorerLabel > :is(span, small) {
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-align: left;
+	text-overflow: ellipsis;
+}
+
+.explorerFilter svg,
+.localExplorer
+	:is(.sideHead, .folder, .explorerFile, .explorerEmpty button)
+	svg {
+	flex: none;
+	width: 14px;
+	height: 14px;
+}
+
+.localExplorer
+	:is(.folder > svg:first-child, .sideToggle > svg:last-child, .treeTitle svg) {
+	width: 12px;
+	height: 12px;
+	color: var(--muted);
+	transform: none;
+}
+
+.localExplorer .treeTitle svg {
+	margin-inline-end: 3px;
+}
+
+.localExplorer .folder[aria-expanded="true"] > svg:first-child,
+.localExplorer .sideToggle[aria-expanded="true"] > svg:last-child {
+	transform: rotate(90deg);
+}
+
+/* The file button shares its row with a pin. Measure all indents against the
+   same container so guides, folders and files still align at every depth. */
+.localExplorer .treeBody {
+	container-type: inline-size;
+	--explorer-step: clamp(8px, 5cqi, 14px);
+	--explorer-indent: 0px;
+}
+
+.localExplorer .explorerChildren {
+	--explorer-indent: calc(var(--explorer-depth) * var(--explorer-step));
+	position: relative;
+}
+
+.localExplorer .explorerChildren::before {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: calc(
+		10px +
+		var(--explorer-indent) -
+		var(--explorer-step)
+	);
+	width: 1px;
+	background: color-mix(in srgb, currentColor 13%, transparent);
+	pointer-events: none;
+}
+
+.localExplorer :is(.folder, .explorerFile),
+.localExplorer .explorerFile > .grow {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	box-sizing: border-box;
+	gap: 4px;
+	width: 100%;
+	min-width: 0;
+	height: 26px;
+	padding: 0;
+	border-radius: var(--radius-sm);
+	font-size: 12px;
+}
+
+.localExplorer .treeBody .folder {
+	gap: 4px;
+	padding-inline: calc(4px + var(--explorer-indent)) 4px;
+}
+
+.localExplorer .explorerFile > .grow {
+	flex: 1;
+	gap: 5px;
+	height: 100%;
+	padding-inline-start: calc(20px + var(--explorer-indent));
+	background: transparent;
+}
+
+.localExplorer .explorerFile.explorerDetail {
+	height: 39px;
+}
+
+.localExplorer .explorerDetail > .grow {
+	padding-inline-start: 6px;
+	gap: 7px;
+}
+
+.localExplorer .explorerLabel {
+	display: grid;
+	flex: 1;
+	grid-template-columns: minmax(0, 1fr);
+	line-height: 16px;
+}
+
+.localExplorer .explorerLabel mark {
+	background: color-mix(in srgb, var(--accent) 24%, transparent);
+	color: inherit;
+	border-radius: 2px;
+}
+
+.localExplorer .explorerFile > .hover {
+	position: static;
+	visibility: visible;
+	opacity: 1;
+}
+
+@media (hover: hover) {
+	.localExplorer
+		.explorerFile:not(:hover, :focus-within)
+		> .hover:not(.pinned) {
+		opacity: 0;
+	}
+}
+
+.localExplorer :is(.folder.target > svg:nth-child(2), .explorerFile > .pinned) {
+	color: var(--ink);
+}
+
+.explorerFilter button:hover,
+.localExplorer :is(.treeHead button, .folder, .sideToggle):hover,
+.localExplorer :is(.explorerFile, .explorerFile > .hover):hover {
+	background: var(--hover);
+}
+
+.localExplorer .explorerFile.selected {
+	background: var(--tint);
+	box-shadow: inset 2px 0 var(--ink);
+}
+
+.explorerFilter button:focus-visible,
+.localExplorer :is(.treeHead button, .folder, .sideToggle):focus-visible,
+.localExplorer :is(.explorerFile button, .explorerEmpty button):focus-visible {
+	outline: 1px solid var(--ink);
+	outline-offset: -1px;
+}
+
+.localExplorer
+	:is(
+		.explorerCount,
+		.explorerLabel small,
+		.explorerRecentNote,
+		.explorerEmptyFolder
+	) {
+	display: block;
+	color: var(--muted);
+	font-size: 11px;
+	line-height: 15px;
+}
+
+.localExplorer .explorerCount,
+.localExplorer .explorerRecentNote {
+	padding: 5px 6px 7px;
+}
+
+.localExplorer .explorerEmptyFolder {
+	padding: 3px 0 5px calc(20px + var(--explorer-indent));
+}
+
+.localExplorer .explorerEmpty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 6px;
+	padding: 14px 4px;
+	color: var(--muted);
+	font-size: 12px;
+	text-align: center;
+}
+
+.localExplorer .explorerEmpty > svg {
+	width: 22px;
+	height: 22px;
+	stroke-width: 1.5;
+}
+
+.localExplorer .explorerEmpty button {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	padding: 5px 9px;
+	border-radius: var(--radius-sm);
+	font-size: 11px;
+	background: var(--hover);
+}
+
+.localExplorer .explorerEmpty button:hover {
+	background: var(--tint);
+}

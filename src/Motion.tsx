@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 /** Keeps one function identity, so memoized panels only redraw for new data. */
 export function useStable<A extends unknown[], R>(fn: (...args: A) => R) {
@@ -37,12 +37,72 @@ export function Glider({
 	return <i aria-hidden="true" className={"glider " + className} ref={ref} />;
 }
 
+/** Run after the child editor's model and view-state effects, never on typing. */
+export function useTabMotion(
+	active: string,
+	ids: string[],
+	mode: string,
+	still: boolean,
+) {
+	const selected = useRef<HTMLDivElement>(null);
+	const previous = useRef({ active, ids });
+	// Sample the order on switches. Dirty-state updates shouldn't interrupt a fade.
+	useEffect(() => {
+		const last = previous.current;
+		previous.current = { active, ids };
+		if (still || mode === "off" || !active || active === last.active) return;
+
+		// Closing the active tab removes it from the new order. A rename has
+		// no common order, so it shouldn't look like a switch.
+		const order = ids.includes(last.active) ? ids : last.ids;
+		const from = order.indexOf(last.active);
+		const to = order.indexOf(active);
+		if (from < 0 || to < 0) return;
+
+		const container = selected.current;
+		const pane = container?.querySelector<HTMLElement>(":scope > .pane");
+		if (
+			!container ||
+			!pane ||
+			window.matchMedia("(prefers-reduced-motion: reduce)").matches
+		)
+			return;
+		const clear = (event?: AnimationEvent) => {
+			if (
+				event &&
+				(event.target !== pane || event.animationName !== "tabReveal")
+			)
+				return;
+			pane.removeEventListener("animationend", clear);
+			delete container.dataset.tabFrom;
+		};
+		container.dataset.tabFrom = to > from ? "right" : "left";
+		// React can switch the model twice before the previous animation ends.
+		// Restart only the pane's decoration, never Monaco's own animations.
+		for (const animation of pane.getAnimations()) {
+			if (
+				"animationName" in animation &&
+				(animation.animationName === "tabReveal" ||
+					animation.animationName === "tabSweep")
+			) {
+				animation.currentTime = 0;
+			}
+		}
+		pane.addEventListener("animationend", clear);
+		return clear;
+	}, [active, mode, still]);
+	return selected;
+}
+
 const editable = (node: EventTarget | null) =>
-	(node instanceof Element ? node : (node as Node | null)?.parentElement)?.closest(
-		"input, textarea, [contenteditable=true], .monaco-editor",
+	(node instanceof Element
+		? node
+		: (node as Node | null)?.parentElement
+	)?.closest(
+		"input, textarea, [contenteditable=true], .monaco-editor, .messages .line div",
 	);
 
-/** Interface text is not selectable; fields and the code editor still are. */
+/** Interface text is not selectable; fields, console output and the code editor still are. */
 export function guardSelection() {
 	document.addEventListener("selectstart", (e) => {
 		if (!editable(e.target)) e.preventDefault();

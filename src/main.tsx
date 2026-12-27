@@ -1,18 +1,18 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
 	ArrowRight,
+	Keyboard,
 	ChevronRight,
-	Clock3,
 	CodeXml,
+	CircleCheck,
+	CircleX,
 	Columns2,
 	Copy,
 	CopyPlus,
-	Ellipsis,
 	FilePlus2,
 	FolderOpen,
 	Globe,
 	House,
-	LockKeyhole,
 	Minus,
 	Monitor,
 	Palette,
@@ -46,21 +46,19 @@ import { createRoot } from "react-dom/client";
 import { Backdrop } from "./Backdrop";
 import { Clients } from "./Clients";
 import { Console, type Log } from "./Console";
-import {
-	dispose,
-	Editor,
-	insertEditorText,
-	markers,
-	model,
-	moveModel,
-	replaceModelText,
-} from "./Editor";
+import { delayedSaves, prepareText, recoveryDraft, savedLayout } from "./documents";
+import { useEditorModule } from "./useEditorModule";
 import { Explorer, Lua } from "./Explorer";
+import { Home } from "./Home";
 import * as io from "./io";
 import { Mark } from "./Mark";
-import { detectScrollbars, Glider, guardSelection, useStable } from "./Motion";
+import { detectScrollbars, Glider, guardSelection, useStable, useTabMotion } from "./Motion";
 import { Online } from "./Online";
-import { type Modal, Overlay } from "./Overlay";
+import { type Modal, Overlay, Popup } from "./Overlay";
+import { useRecovery } from "./recovery";
+import { RecoveryList } from "./RecoveryList";
+import { workspaceStore, type Recovery } from "./workspaceStore";
+import { ResizeGrip } from "./ResizeGrip";
 import {
 	analyzeLuau,
 	formatLuau,
@@ -80,13 +78,14 @@ import {
 	join,
 	load,
 	migratePrefs,
-	type Prefs,
 	parent,
+	type Prefs,
 	transparency,
 	valid,
 } from "./state";
 import "./style.css";
 import "./motion.css";
+import "./workspace.css";
 import { ThemeButton } from "./ThemePicker";
 import { seasonalThemeId, surface, themeFor, themeSections } from "./themes";
 
@@ -95,12 +94,7 @@ const win = io.native ? getCurrentWindow() : null;
 const platformLaunch = "Desktop";
 const rawSaved = load<Record<string, unknown> | null>("prefs", null);
 const migrated = migratePrefs(rawSaved, platformLaunch);
-if (migrated.autoHoliday) {
-	const seasonal = seasonalThemeId();
-	migrated.theme = seasonal;
-	migrated.accent = themeFor(seasonal, migrated.customThemes).accent;
-	migrated.holidayFx = true;
-}
+const seasonal = themeFor(seasonalThemeId());
 
 const start: Prefs = migrated.restore
 	? migrated
@@ -120,19 +114,40 @@ const restored = start.restore
 		? initial
 		: [];
 const last = start.restore ? load("active", restored[0]) : restored[0];
+const restoredSide = start.split ? load("other", "") : "";
+if (
+	!restoredSide ||
+	!restored.includes(restoredSide) ||
+	!restored.includes(last) ||
+	last === restoredSide
+)
+	start.split = false;
 const unavailable =
 	"Open the Relapse desktop app to execute scripts on connected clients.";
 const now = () => new Date().toLocaleTimeString("en-GB");
+const globalCommands = new Set(["palette", "home", "editor", "settings", "online", "clients", "new", "open", "folder"]);
 
 function App() {
-	const [p, prefs] = useState<Prefs>(start),
-		[page, show] = useState(start.start),
+	const [savedPrefs, prefs] = useState<Prefs>(start),
+		[seasonalOverride, setSeasonalOverride] = useState(
+			!!(start.autoHoliday && seasonal.holiday),
+		),
+		[page, show] = useState("Home"),
 		[onlineTab, setOnlineTab] = useState<"library" | "github" | "snippets">(
 			"library",
 		),
 		[busy, loading] = useState(true),
 		[splash, display] = useState(start.splash);
+	const {engine, loadError, retry} = useEditorModule(page === "Editor");
+	const {Editor,model,moveModel,dispose,replaceModelText,markers,insertEditorText} = engine;
 
+	const p = useMemo(
+		() =>
+			seasonalOverride && savedPrefs.autoHoliday
+				? { ...savedPrefs, theme: seasonal.id, accent: seasonal.accent }
+				: savedPrefs,
+		[seasonalOverride, savedPrefs],
+	);
 	const [root, folder] = useState(rootPath),
 		[items, index] = useState(new Map<string, boolean>()),
 		[expanded, expand] = useState(
@@ -148,7 +163,7 @@ function App() {
 		[recent, history] = useState(load<string[]>("recent", [])),
 		[favorites, pin] = useState(load<string[]>("stars", [initial[1]]));
 
-	const [other, companion] = useState(start.split ? load("other", "") : "");
+	const [other, companion] = useState(start.split ? restoredSide : "");
 	const [right, onRight] = useState(
 		start.split && load<boolean>("right", false),
 	);
@@ -157,6 +172,13 @@ function App() {
 		null,
 	);
 	const [quickPop, setQuickPop] = useState(false);
+	const [settingsSection, setSettingsSection] = useState("Appearance");
+	const settingsOrigin = useRef("Home");
+	function openSettings(section = "Appearance") {
+		if (page !== "Settings") settingsOrigin.current = page === "Home" ? "Home" : "Editor";
+		setSettingsSection(section);
+		show("Settings");
+	}
 	const [gitBranch, setGitBranch] = useState("");
 	const [relapseClients, setRelapseClients] = useState<io.RelapseClient[]>([]);
 	const [selectedTargets, setSelectedTargets] = useState<string[]>([]);
@@ -174,9 +196,14 @@ function App() {
 	const [modal, overlay] = useState<Modal | null>(null),
 		[toast, notify] = useState(""),
 		timer = useRef(0),
-		autoSaveTimer = useRef(0),
 		focused = useRef<editor.IStandaloneCodeEditor | null>(null),
 		count = useRef(0);
+	const [saves] = useState(delayedSaves);
+	const writing = useRef(new Set<string>());
+	const [persisted, setPersisted] = useState<Prefs | null>(null);
+	const [storageError, setStorageError] = useState(false);
+	const currentTabs = useRef(tabs);
+	currentTabs.current = tabs;
 
 	const [size, resize] = useState([innerWidth, innerHeight]),
 		[ratio, divide] = useState(load("ratio", 50));
@@ -190,16 +217,18 @@ function App() {
 		[p.theme, p.customThemes],
 	);
 
-	const seeThrough = p.bgMode === "desktop";
+	const seeThrough = p.bgMode === "desktop" && p.surfaceOpacity < 100;
 	const hasBackdrop =
-		seeThrough ||
-		p.bgMode === "preset" ||
-		p.bgMode === "holiday" ||
-		(p.bgMode === "image" && !!p.bgImage.trim());
+		p.surfaceOpacity < 100 &&
+		(seeThrough ||
+			p.bgMode === "preset" ||
+			p.bgMode === "holiday" ||
+			(p.bgMode === "image" && !!p.bgImage.trim()));
 
 	// The window itself is clear, so the page paints its own solid backing
-	useEffect(() => {
-		document.body.style.background = seeThrough ? "transparent" : activeTheme.bg;
+	useLayoutEffect(() => {
+		document.documentElement.style.background = document.body.style.background =
+			seeThrough ? "transparent" : activeTheme.bg;
 	}, [seeThrough, activeTheme]);
 
 	const frosted = seeThrough && p.blur > 0 && !p.perfMode;
@@ -216,10 +245,11 @@ function App() {
 		);
 	});
 
-	const set = useCallback(
-		(patch: Partial<Prefs>) => prefs((old) => ({ ...old, ...patch })),
-		[],
-	);
+	const set = useCallback((patch: Partial<Prefs>) => {
+		if (patch.theme || patch.accent || patch.autoHoliday === false)
+			setSeasonalOverride(false);
+		prefs((old) => ({ ...old, ...patch }));
+	}, []);
 
 	const log = useCallback(
 		(msg: string, kind = "Info", popup = false, source = "Workspace") => {
@@ -247,6 +277,21 @@ function App() {
 		(fn: () => unknown) => Promise.resolve().then(fn).catch(fail),
 		[fail],
 	);
+	const {drafts, copies, dismiss} = useRecovery(fail);
+	function restoreCopy(copy: Recovery) {
+		const recovered = recoveryDraft(base(copy.path),copy.text,currentTabs.current.map(t=>t.id));
+		drafts.track(recovered.id, () => recovered.text, copy.key);
+		setTabs(old => [...old,recovered]);
+		dismiss(copy.key);
+		focus(recovered.id);
+	}
+	function discardCopy(copy: Recovery) {
+		run(async () => {
+			if (!await io.confirmAction(`Discard the recovery copy of ${base(copy.path)}?`)) return;
+			await workspaceStore.remove("drafts",copy.key);
+			dismiss(copy.key);
+		});
+	}
 
 	const scanToken = useRef(0);
 	const refresh = useCallback(
@@ -267,6 +312,7 @@ function App() {
 		},
 		[root, expanded],
 	);
+	const refreshCurrent = useStable(() => refresh());
 
 	const remember = useCallback(
 		(id: string) => {
@@ -293,7 +339,8 @@ function App() {
 				return fail("Save this script as a .lua or .luau file first.");
 			queue([...auto, id]);
 			log(
-				base(id) + " added to Autoexecute (runs when a Relapse client attaches).",
+				base(id) +
+					" added to Autoexecute (runs when a Relapse client attaches).",
 				"Info",
 				true,
 			);
@@ -322,10 +369,15 @@ function App() {
 						: name + "." + ext;
 					const next = join(parent(d.id), full);
 					if (next === d.id) return;
-					if (tabs.some((t) => t.id === next))
+					if (currentTabs.current.some((t) => t.id === next))
 						throw Error("This script is already open.");
-					await io.rename(d.id, next, d.saved);
+					const current = currentTabs.current.find((t) => t.id === d.id);
+					if (!current) return;
+					await writeExclusive(d.id, next, () =>
+						io.rename(d.id, next, current.saved),
+					);
 					moveModel(d.id, next);
+					drafts.move(d.id, next);
 					update(d, { id: next });
 					const replace = (id: string) => (id === d.id ? next : id);
 					const remap = (ids: string[]) => [...new Set(ids.map(replace))];
@@ -334,7 +386,9 @@ function App() {
 					pin(remap);
 					history(remap);
 					queue((old) => remap(old).filter((v) => /\.luau?$/i.test(v)));
-					await refresh();
+					if (current.dirty && p.autoSave === "delay" && !untitled)
+						saves.schedule(next, savePending);
+					await refreshCurrent();
 				}),
 		});
 	}
@@ -344,11 +398,12 @@ function App() {
 		do {
 			id = `untitled:/${prefix}-${++count.current}${extension}`;
 		} while (tabs.some((t) => t.id === id));
-		return { id, text, saved: text, version: 1, dirty: false };
+		return { id, text, saved: "", version: text ? 0 : 1, dirty: !!text };
 	}
 
 	function openCodeTab(filename: string, code: string, origin: string) {
-		const cleanName = filename.replace(/[^a-zA-Z0-9._-]/g, "_") || "script.luau";
+		const cleanName =
+			filename.replace(/[^a-zA-Z0-9._-]/g, "_") || "script.luau";
 		const extMatch = cleanName.match(/\.(luau|lua|txt)$/i);
 		const ext = extMatch ? extMatch[0] : ".luau";
 		const stem = extMatch ? cleanName.slice(0, -ext.length) : cleanName;
@@ -440,6 +495,7 @@ function App() {
 		const stem = dot > 0 ? name.slice(0, dot) : name;
 		const ext = dot > 0 ? name.slice(dot) : ".luau";
 		const copyDoc = nextBlank(ext, stem + "-copy", text);
+		if (copyDoc.dirty) drafts.track(copyDoc.id,() => text);
 		setTabs((old) => [...old, copyDoc]);
 		focus(copyDoc.id);
 	}
@@ -451,92 +507,140 @@ function App() {
 	const previousTabs = useRef<Doc[]>([]);
 	useEffect(() => {
 		for (const old of previousTabs.current)
-			if (!tabs.some((t) => t.id === old.id)) dispose(old.id);
+			if (!tabs.some((t) => t.id === old.id)) {
+				saves.cancel(old.id);
+				dispose(old.id);
+			}
 		previousTabs.current = tabs;
 	}, [tabs]);
+	useEffect(() => saves.clear, [p.autoSave]);
 
 	useEffect(() => {
 		if (!splash && page === "Editor" && !modal) focused.current?.focus();
-	}, [splash, page, modal]);
-
-	function changed(d: Doc) {
-		const isDirty = model(d).getAlternativeVersionId() !== d.version;
-		if (isDirty !== d.dirty) update(d, { dirty: isDirty });
-		if (
-			isDirty &&
-			p.autoSave === "delay" &&
-			!d.id.startsWith("untitled:")
-		) {
-			clearTimeout(autoSaveTimer.current);
-			autoSaveTimer.current = window.setTimeout(() => {
-				run(() => saveDoc(d, false, true));
-			}, 1000);
+		if (!busy && !splash && page === "Home" && !modal) {
+			document
+				.querySelector<HTMLButtonElement>(".welcome .resume")
+				?.focus({ preventScroll: true });
 		}
+	}, [splash, page, busy]);
+
+	const savePending = useStable((id: string) => {
+		const current = tabs.find((t) => t.id === id);
+		if (p.autoSave !== "delay" || !current?.dirty) return;
+		if (writing.current.has(id)) saves.schedule(id, savePending);
+		else run(() => saveDoc(current, false, true));
+	});
+	function changed(d: Doc) {
+		const md = model(d);
+		const isDirty = md.getAlternativeVersionId() !== d.version;
+		if (isDirty) drafts.track(d.id, () => md.getValue(undefined,true));
+		else void drafts.forget(d.id);
+		if (isDirty !== d.dirty) update(d, { dirty: isDirty });
+		if (isDirty && p.autoSave === "delay" && !d.id.startsWith("untitled:"))
+			saves.schedule(d.id, savePending);
+		else saves.cancel(d.id);
 	}
 
-	async function close(d = doc) {
+	async function mayClose(docs: Doc[], message: string) {
+		if (docs.some((d) => writing.current.has(d.id)))
+			throw Error(
+				"A file is still being saved. Try again when saving finishes.",
+			);
+		for (const d of docs) saves.cancel(d.id);
+		if (!p.confirmClose || !docs.some((d) => d.dirty)) return true;
+		if (await io.confirmAction(message)) return true;
+		for (const d of docs) {
+			if (d.dirty && p.autoSave === "delay" && !d.id.startsWith("untitled:"))
+				saves.schedule(d.id, savePending);
+		}
+		return false;
+	}
+
+	async function close(target = doc) {
+		const d = currentTabs.current.find((t) => t.id === target?.id);
 		if (
 			!d ||
-			(d.dirty &&
-				p.confirmClose &&
-				!(await io.confirmAction(
-					"Discard unsaved changes to " + base(d.id) + "?",
-				)))
+			!(await mayClose([d], `Discard unsaved changes to ${base(d.id)}?`))
 		)
 			return;
-		const rest = tabs.filter((t) => t.id !== d.id);
-		setTabs(rest);
+		const rest = currentTabs.current.filter((t) => t.id !== d.id);
+		void drafts.forget(d.id);
+		setTabs((old) => old.filter((t) => t.id !== d.id));
 		if (side && (d.id === active || d.id === other)) {
 			activate(d.id === active ? other : active);
 			companion("");
 			onRight(false);
 			set({ split: false });
 		} else if (d.id === active)
-			activate(rest[Math.max(0, tabs.indexOf(d) - 1)]?.id || "");
+			activate(
+				rest[Math.max(0, tabs.findIndex((t) => t.id === d.id) - 1)]?.id || "",
+			);
 	}
 
 	async function closeOthers(keep: Doc) {
-		const others = tabs.filter((t) => t.id !== keep.id);
+		const others = currentTabs.current.filter((t) => t.id !== keep.id);
 		if (
-			others.some((t) => t.dirty) &&
-			p.confirmClose &&
-			!(await io.confirmAction(
-				"Discard unsaved changes in other open tabs?",
-			))
+			!(await mayClose(others, "Discard unsaved changes in other open tabs?"))
 		)
 			return;
-		setTabs([keep]);
+		if (!currentTabs.current.some((t) => t.id === keep.id)) return;
+		const closing = new Set(others.map((t) => t.id));
+		for (const id of closing) void drafts.forget(id);
+		setTabs((old) => old.filter((t) => !closing.has(t.id)));
 		activate(keep.id);
 		companion("");
 		onRight(false);
 		if (p.split) set({ split: false });
 	}
 
+	async function writeExclusive(
+		id: string,
+		path: string,
+		write: () => Promise<void>,
+	) {
+		if (writing.current.has(id) || writing.current.has(path))
+			throw Error(
+				"This file is still being saved. Try again when saving finishes.",
+			);
+		saves.cancel(id);
+		writing.current.add(id);
+		writing.current.add(path);
+		try {
+			await write();
+		} finally {
+			writing.current.delete(id);
+			writing.current.delete(path);
+		}
+	}
+
 	async function saveDoc(d: Doc, as = false, silent = false) {
 		async function commit(path: string) {
-			if (path !== d.id && tabs.some((t) => t.id === path))
+			const current = currentTabs.current.find((t) => t.id === d.id);
+			if (!current) return;
+			if (path !== d.id && currentTabs.current.some((t) => t.id === path))
 				throw Error("This file is already open in another tab.");
-			const md = model(d);
-			let text = md.getValue(undefined, true);
-			if (p.trimWhitespace) {
-				text = text
-					.split("\n")
-					.map((l) => l.replace(/[ \t]+$/, ""))
-					.join("\n");
-			}
-			if (p.finalNewline && text.length > 0 && !text.endsWith("\n")) {
-				text += "\n";
-			}
-			if (text !== md.getValue(undefined, true)) {
-				replaceModelText(d, text);
-			}
+			const md = model(current);
+			if (p.trimWhitespace || p.finalNewline)
+				replaceModelText(current, prepareText(md.getValue(), md.getEOL(), p));
+			md.pushStackElement();
+			const text = md.getValue(undefined, true);
 			const version = md.getAlternativeVersionId();
-			await io.write(path, text, path === d.id ? d.saved : null);
+			await writeExclusive(d.id, path, () =>
+				io.write(path, text, path === d.id ? current.saved : null),
+			);
+			if (md.isDisposed()) return;
+			const unsaved = version !== md.getAlternativeVersionId();
+			if (!unsaved) void drafts.forget(d.id);
+			else {
+				drafts.track(d.id, () => md.getValue(undefined,true));
+				if (path !== d.id) drafts.move(d.id,path);
+			}
 			if (path === d.id)
 				update(d, {
+					text,
 					saved: text,
 					version,
-					dirty: version !== md.getAlternativeVersionId(),
+					dirty: unsaved,
 				});
 			else {
 				const latest = md.getValue(undefined, true);
@@ -546,14 +650,18 @@ function App() {
 					text: latest,
 					saved: text,
 					version,
-					dirty: latest !== text,
+					dirty: unsaved,
 				});
 				activate((id) => (id === d.id ? path : id));
 				companion((id) => (id === d.id ? path : id));
 			}
 			remember(path);
 			if (!silent) log("Saved " + base(path), "Success", true);
-			await refresh();
+			if (path !== d.id) {
+				if (p.autoSave === "delay" && version !== md.getAlternativeVersionId())
+					saves.schedule(path, savePending);
+				await refreshCurrent();
+			}
 		}
 		if (!as && !d.id.startsWith("untitled:")) return commit(d.id);
 		if (!io.native)
@@ -608,12 +716,13 @@ function App() {
 
 	async function pick(path?: string) {
 		const chosen = path || (await io.choose("folder", root));
-		if (!chosen) return;
+		if (!chosen) return false;
 		await refresh(chosen, []);
 		folder(chosen);
 		expand([]);
 		setGitBranch("");
 		log("Workspace opened · " + base(chosen), "Success", true);
+		return true;
 	}
 
 	async function launch() {
@@ -652,13 +761,11 @@ function App() {
 		if (!doc) return fail("Open a script tab first.");
 		run(async () => {
 			const name = base(doc.id);
-			const savedPath = await io.relapseAutoexecWrite(
-				name,
-				model(doc).getValue(),
-			);
+			const text = Editor ? model(doc).getValue() : doc.text;
+			const savedPath = await io.relapseAutoexecWrite(name, text);
 			log(`Saved ${name} to ${savedPath}`, "Success", true, "Autoexec");
 		});
-	}, [doc, fail, log, run]);
+	}, [Editor, doc, fail, log, model, run]);
 
 	const toggleTarget = useCallback((socketPath: string) => {
 		setSelectedTargets((prev) =>
@@ -792,7 +899,7 @@ function App() {
 				log("Inserted core Roblox services", "Info", true, "Tools");
 			}
 		},
-		[doc, p.indent, fail, log, run, set],
+		[doc, p.indent, fail, log, run, set, engine],
 	);
 
 	const openOnline = useCallback(
@@ -820,18 +927,18 @@ function App() {
 			set({ size: Math.min(24, Math.round((p.size + 1) * 100) / 100) }),
 		zoomOut: () =>
 			set({ size: Math.max(9, Math.round((p.size - 1) * 100) / 100) }),
-		zoomReset: () => set({ size: 11.92, lineHeight: 18 }),
+		zoomReset: () => set({ size: defaults.size }),
 		rename: () => doc && rename(doc),
 		auto: () => doc && toggleAuto(doc.id),
 		sidebar: () => set({ sidebar: !p.sidebar }),
 		output: () => set({ output: !p.output }),
-		settings: () => show("Settings"),
+		settings: () => openSettings(),
 		home: () => show("Home"),
 		editor: () => show("Editor"),
 		copy,
 		clear,
 		launch,
-		folder: () => pick(),
+		folder: async () => { if (await pick() && page === "Home") show("Editor"); },
 		wrap: () => set({ wrap: !p.wrap }),
 		map: () => set({ map: !p.map }),
 		problems: () => {
@@ -844,12 +951,14 @@ function App() {
 			focused.current?.getAction("editor.action.startFindReplaceAction")?.run(),
 		execute: async () => {
 			if (!io.runtime) return log(unavailable, "Warning", true, "Relapse");
-			if (!doc) return log("Open a script tab to execute.", "Warning", true, "Relapse");
+			if (!doc)
+				return log("Open a script tab to execute.", "Warning", true, "Relapse");
 			const activeTargets = selectedTargets.filter((s) =>
 				relapseClients.some((c) => c.socketPath === s && c.ready),
 			);
+			const source = Editor ? model(doc).getValue() : doc.text;
 			const summary = await io.runtime.execute(
-				model(doc).getValue(),
+				source,
 				base(doc.id),
 				activeTargets.length > 0 ? activeTargets : undefined,
 			);
@@ -873,7 +982,9 @@ function App() {
 		problems: "Show problems",
 		find: "Find",
 		replace: "Replace",
-		execute: io.runtime ? "Execute active script" : "Execute unavailable · Desktop app required",
+		execute: io.runtime
+			? "Execute active script"
+			: "Execute unavailable · Desktop app required",
 	};
 
 	const go = (key: string) => () => run(commands[key]);
@@ -882,7 +993,7 @@ function App() {
 		overlay({
 			actions: [
 				...Object.keys(commands)
-					.filter((k) => k !== "palette")
+					.filter((k) => k !== "palette" && ((page === "Editor" && Editor) || globalCommands.has(k)))
 					.map((k) => ({ name: names[k] || k, hint: p.keys[k], run: go(k) })),
 				...[
 					...new Set([
@@ -903,6 +1014,8 @@ function App() {
 	useEffect(() => {
 		const onResize = () => resize([innerWidth, innerHeight]);
 		const unload = (e: BeforeUnloadEvent) => {
+			flush();
+			drafts.flush();
 			if (!win && dirty.current) {
 				e.preventDefault();
 				e.returnValue = true;
@@ -911,12 +1024,17 @@ function App() {
 		window.addEventListener("resize", onResize);
 		window.addEventListener("beforeunload", unload);
 		const stop = win?.onCloseRequested(async (e) => {
+			flush();
 			if (!dirty.current) return;
 			e.preventDefault();
+			drafts.flush();
 			if (
 				await io.confirmAction("Discard all unsaved changes and quit Relapse?")
-			)
+			) {
+				saves.clear();
+				await drafts.discardAll();
 				await win.destroy();
+			}
 		});
 		run(async () => {
 			await refresh().catch(fail);
@@ -929,21 +1047,25 @@ function App() {
 				}
 			}
 			setTabs((old) => [
-				...docs,
-				...old.filter((t) => !docs.some((d) => d.id === t.id)),
+				...old,
+				...docs.filter((d) => !old.some((t) => t.id === d.id)),
 			]);
+			if (
+				start.split &&
+				(!docs.some((d) => d.id === last) ||
+					!docs.some((d) => d.id === restoredSide))
+			)
+				set({ split: false });
 			activate(
-				docs.find((d) => d.id === last)?.id ||
+				(current) =>
+					current ||
+					docs.find((d) => d.id === last)?.id ||
 					docs.find((d) => d.id === other)?.id ||
 					docs[0]?.id ||
 					"",
 			);
 			log(base(root) + " is ready", "Success");
-			if (
-				docs.length &&
-				!recent.length &&
-				localStorage.getItem("recent") === null
-			)
+			if (docs.length && !recent.length && load("recent", null) === null)
 				history(docs.map((d) => d.id));
 			if (docs.length)
 				log(
@@ -1058,40 +1180,48 @@ function App() {
 	// Unchanged values are skipped before JSON.stringify, since prefs can hold a
 	// background image of several megabytes.
 	const stored = useRef<Record<string, unknown>>({});
-	useEffect(() => {
+	const flush = useStable(() => {
 		if (busy) return;
-		const id = window.setTimeout(() => {
+		let failed = false;
+		for (const [k, v] of Object.entries({
+			root,
+			...savedLayout(
+				tabs.map((t) => t.id),
+				active,
+				other,
+				right,
+			),
+			auto,
+			prefs: savedPrefs,
+			expanded,
+			stars: favorites,
+			recent: recent.slice(0, p.limit),
+			ratio,
+		})) {
 			try {
-				for (const [k, v] of Object.entries({
-					root,
-					tabs: tabs
-						.map((t) => t.id)
-						.filter((tid) => !tid.startsWith("untitled:")),
-					active,
-					auto,
-					other,
-					right,
-					prefs: p,
-					expanded,
-					stars: favorites,
-					recent: recent.slice(0, p.limit),
-					ratio,
-				})) {
-					if (stored.current[k] === v) continue;
-					const value = JSON.stringify(v);
-					if (localStorage.getItem(k) !== value) localStorage.setItem(k, value);
-					stored.current[k] = v;
-				}
-			} catch (e) {
-				fail(e);
+				if (stored.current[k] === v) continue;
+				const value = JSON.stringify(v);
+				if (localStorage.getItem(k) !== value) localStorage.setItem(k, value);
+				stored.current[k] = v;
+			} catch {
+				failed = true;
 			}
-		}, 240);
+		}
+		if (failed && !storageError)
+			fail(
+				"Couldn’t save all workspace settings. Check storage space or use a smaller wallpaper.",
+			);
+		setStorageError(failed);
+		if (stored.current.prefs === savedPrefs) setPersisted(savedPrefs);
+	});
+	useEffect(() => {
+		const id = window.setTimeout(flush, 240);
 		return () => clearTimeout(id);
 	}, [
 		busy,
 		tabs,
 		active,
-		p,
+		savedPrefs,
 		root,
 		expanded,
 		favorites,
@@ -1131,26 +1261,33 @@ function App() {
 			const st = keyStateRef.current;
 			if (st.page === "Clients" && document.querySelector(".artDialog[open]"))
 				return;
-			if (st.menu) {
-				if (e.key === "Escape") context(null);
+			if (
+				e.isComposing ||
+				e.getModifierState("AltGraph") ||
+				st.menu ||
+				st.quickPop
+			)
 				return;
-			}
-			if (st.quickPop && e.key === "Escape") {
-				setQuickPop(false);
-				return;
-			}
 			if (
 				st.busy ||
 				st.modal ||
 				(e.target as HTMLElement)?.dataset?.capture === "true"
 			)
 				return;
+			if (
+				e.target instanceof HTMLElement &&
+				e.target.matches(
+					"input:not([type=checkbox],[type=range]),textarea,[contenteditable=true]",
+				) &&
+				!e.target.closest(".monaco-editor")
+			)
+				return;
 			if (e.key === "Escape") {
 				display(false);
-				show("Editor");
+				if (st.page !== "Home") show(st.page === "Settings" ? settingsOrigin.current : "Editor");
 				return;
 			}
-			if (e.key === "F2" && st.page === "Editor" && st.doc) {
+			if (combo(e) === "F2" && st.page === "Editor" && st.doc) {
 				e.preventDefault();
 				e.stopPropagation();
 				st.rename(st.doc);
@@ -1161,6 +1298,8 @@ function App() {
 			if (key) {
 				e.preventDefault();
 				e.stopPropagation();
+				if (st.page !== "Editor" && !globalCommands.has(key))
+					return;
 				if (!e.repeat) st.go(key)();
 			}
 		};
@@ -1171,9 +1310,9 @@ function App() {
 	// Debounced Luau diagnostics
 	useEffect(() => {
 		report((previous) => (previous.length ? [] : previous));
-		if (!doc) return;
+		if (!doc || !Editor) return;
 		const md = model(doc);
-		if (!p.lint || active.endsWith(".txt")) {
+		if (!p.lint || active.toLowerCase().endsWith(".txt")) {
 			markers(doc, []);
 			return;
 		}
@@ -1206,13 +1345,14 @@ function App() {
 			version++;
 			clearTimeout(pending);
 		};
-	}, [active, p.lint, p.lintDelay, p.perfMode]);
+	}, [active, p.lint, p.lintDelay, p.perfMode, engine]);
 
-	useEffect(() => {
+	useLayoutEffect(() => {
+		if (!Editor || busy || splash || page !== "Editor") return;
 		document
-			.querySelector(".tab.current")
+			.querySelector(".tablist .tab.current")
 			?.scrollIntoView({ block: "nearest", inline: "nearest" });
-	}, [active, size, p.scale, p.width, p.sidebar]);
+	}, [active, size, p.scale, p.width, p.sidebar, page, Editor, busy, splash]);
 
 	const scale = p.scale / 100,
 		w = size[0] / scale,
@@ -1220,59 +1360,15 @@ function App() {
 	const clamp = (x: number, min: number, maxVal: number) =>
 		Math.max(min, Math.min(x, maxVal));
 	const width = clamp(p.width, 178, Math.max(200, w - 420)),
-		height = max ? h - 220 : clamp(p.height, 90, Math.max(120, h - 270));
-
-	function grip(mode: string) {
-		return (
-			<hr
-				aria-label={"Resize " + mode}
-				aria-orientation={mode === "horizontal" ? "horizontal" : "vertical"}
-				className={"grip " + mode}
-				onDoubleClick={() =>
-					mode === "vertical"
-						? set({ width: defaults.width })
-						: mode === "horizontal"
-							? set({ height: defaults.height })
-							: divide(50)
-				}
-				onPointerDown={(e) => {
-					const rect = e.currentTarget.parentElement!.getBoundingClientRect(),
-						startY = e.clientY;
-					let frame = 0;
-					function move(ev: PointerEvent) {
-						if (frame) return;
-						frame = window.requestAnimationFrame(() => {
-							frame = 0;
-							if (mode === "vertical")
-								set({ width: clamp(ev.clientX / scale, 178, w - 420) });
-							else if (mode === "horizontal") {
-								maximize(false);
-								set({
-									height: clamp(
-										height + (startY - ev.clientY) / scale,
-										90,
-										h - 270,
-									),
-								});
-							} else
-								divide(
-									clamp(((ev.clientX - rect.left) * 100) / rect.width, 20, 80),
-								);
-						});
-					}
-					window.addEventListener("pointermove", move);
-					window.addEventListener(
-						"pointerup",
-						() => {
-							window.removeEventListener("pointermove", move);
-							if (frame) window.cancelAnimationFrame(frame);
-						},
-						{ once: true },
-					);
-				}}
-			/>
+		maxHeight = Math.max(
+			90,
+			h - (p.compactChrome ? 178 : 188) - 20 - 6 * p.lineHeight,
+		),
+		height = max ? maxHeight : clamp(p.height, 90, maxHeight),
+		minRatio = Math.min(
+			45,
+			Math.max(20, 18000 / (w - (p.sidebar ? width : 0) - 4)),
 		);
-	}
 
 	const action = (
 		key: string,
@@ -1283,6 +1379,11 @@ function App() {
 		<button
 			type="button"
 			disabled={disabled}
+			aria-pressed={
+				key === "sidebar" || key === "split" || key === "output"
+					? p[key]
+					: undefined
+			}
 			title={(names[key] || key) + (p.keys[key] ? " · " + p.keys[key] : "")}
 			onClick={go(key)}
 		>
@@ -1295,10 +1396,7 @@ function App() {
 		() => recent.slice(0, p.limit),
 		[recent, p.limit],
 	);
-	const errors = useMemo(
-		() => issues.filter((i) => i.error).length,
-		[issues],
-	);
+	const errors = useMemo(() => issues.filter((i) => i.error).length, [issues]);
 
 	const styleVars = useMemo(
 		() =>
@@ -1324,22 +1422,40 @@ function App() {
 		[activeTheme, p, hasBackdrop, scale, h, w],
 	);
 
-	function pane(d: Doc, primary: boolean) {
-		const selected = d.id === active;
-		const cursorRef = primary ? leftCursor : rightCursor;
-		const langLabel = d.id.endsWith(".lua")
+	function languageLabel(d: Doc) {
+		return d.id.toLowerCase().endsWith(".lua")
 			? "Lua"
-			: d.id.endsWith(".txt")
+			: d.id.toLowerCase().endsWith(".txt")
 				? "Text"
 				: "Luau";
+	}
+	const still = !p.motion || p.reduce || p.perfMode || p.animPreset === "off";
+	const tabIds = useMemo(() => tabs.map((tab) => tab.id), [tabs]);
+	const selectedPane = useTabMotion(
+		active,
+		tabIds,
+		p.tabMotion,
+		still || page !== "Editor" || !Editor || busy || splash,
+	);
+
+	function pane(d: Doc, primary: boolean) {
+		if (!Editor) return null;
+		const selected = d.id === active;
+		const cursorRef = primary ? leftCursor : rightCursor;
+		const langLabel = languageLabel(d);
 		const crumbParts = d.id.startsWith("untitled:")
 			? [d.origin || "Drafts"]
 			: parent(d.id).split(/[\\/]/).filter(Boolean).slice(-3);
 
 		return (
 			<div
+				ref={selected ? selectedPane : undefined}
 				className={"document grow " + (selected ? "chosen" : "")}
-				style={primary && side ? { flex: "0 0 " + ratio + "%" } : undefined}
+				style={
+					primary && side
+						? { flex: "0 0 " + clamp(ratio, minRatio, 100 - minRatio) + "%" }
+						: undefined
+				}
 			>
 				<div
 					role="toolbar"
@@ -1357,14 +1473,14 @@ function App() {
 							<span>{seg}</span>
 						</span>
 					))}
-					<ChevronRight />
+					{crumbParts.length > 0 && <ChevronRight />}
 					<button
 						type="button"
 						className="crumbFile"
 						title={d.id}
 						onClick={() => focus(d.id)}
 					>
-						{base(d.id)}
+						<span>{base(d.id)}</span>
 					</button>
 					{d.dirty && <i className="dirtyDot" />}
 					<div className="grow" />
@@ -1428,28 +1544,6 @@ function App() {
 		);
 	}
 
-	const still =
-		!p.motion || p.reduce || p.perfMode || p.animPreset === "off";
-
-	// Switching scripts slides the code in from the side the tab is on
-	const lastTab = useRef(-1);
-	useLayoutEffect(() => {
-		const to = tabs.findIndex((t) => t.id === active);
-		const from = lastTab.current;
-		lastTab.current = to;
-		if (still || side || from < 0 || to < 0 || from === to) return;
-		document.querySelector(".document.chosen .pane")?.animate(
-			[
-				{
-					opacity: 0,
-					transform: `translateX(${to > from ? 28 : -28}px)`,
-				},
-				{ opacity: 1, transform: "none" },
-			],
-			{ duration: 260, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-		);
-	}, [active]);
-
 	const explorer = {
 		toggle: useStable((id: string) => {
 			const dirs = expanded.includes(id)
@@ -1472,9 +1566,6 @@ function App() {
 		create: useStable(createEntry),
 		refresh: useStable(() => {
 			run(() => refresh());
-		}),
-		pick: useStable(() => {
-			run(commands.folder);
 		}),
 		runGit: useStable(runGit),
 		runTool: useStable(runTool),
@@ -1517,57 +1608,62 @@ function App() {
 		.join(" ");
 
 	return (
-		<main className={rootClasses} style={styleVars}>
+		<main className={rootClasses} style={styleVars} data-tab-motion={p.tabMotion}>
 			<Backdrop p={p} theme={activeTheme} />
 
-			{/* Row 1: Sleek Top Titlebar */}
 			<header className="topbar row" data-tauri-drag-region="">
 				<div className="brand row" data-tauri-drag-region="">
 					<Mark onClick={() => show("Home")} />
 					<b data-tauri-drag-region="">Relapse</b>
-					<i />
-					<span className="subMeta" data-tauri-drag-region="">
-						{base(root)} workspace
-						{activeTheme.category === "holiday" ? ` · ${activeTheme.name}` : ""}
-					</span>
 				</div>
+				<i />
+				<nav className="navCluster row" aria-label="Workspace">
+					{(
+						[
+							["Home", House],
+							["Editor", CodeXml],
+							["Clients", Monitor],
+							...(p.plugins.hub ? [["Online", Globe]] : []),
+						] as [string, typeof House][]
+					).map(([label, Icon]) => (
+						<button
+							key={label}
+							type="button"
+							title={label}
+							aria-current={page === label ? "page" : undefined}
+							className={page === label ? "selected" : ""}
+							onClick={() => show(label)}
+						>
+							<Icon />
+							<span>{label}</span>
+						</button>
+					))}
+					<Glider className="navPill" target=".selected" watch={page} />
+				</nav>
 				<div className="grow" data-tauri-drag-region="" />
 				<button
 					type="button"
 					className="commandMini"
+					aria-label={`Command palette · ${p.keys.palette}`}
 					title={`Command palette · ${p.keys.palette}`}
 					onClick={go("palette")}
 				>
 					<Search />
-					<span>Commands</span>
+					<span>Search files and commands</span>
 					<kbd>{p.keys.palette}</kbd>
 				</button>
-				<button
-					type="button"
-					className={page === "Clients" ? "selected" : ""}
-					title={`Clients · ${p.keys.clients}`}
-					onClick={() => show(page === "Clients" ? "Editor" : "Clients")}
-				>
-					<Monitor />
-				</button>
+				<div className="grow" data-tauri-drag-region="" />
 				<button
 					type="button"
 					className={quickPop ? "selected" : ""}
+					aria-expanded={quickPop}
+					aria-haspopup="dialog"
 					title="Quick theme, transparency & blur"
 					onClick={() => setQuickPop((v) => !v)}
 				>
 					<Palette />
 				</button>
-				{action("sidebar", PanelLeft)}
-				{action("output", PanelBottom)}
-				<button
-					type="button"
-					className={page === "Settings" ? "selected" : ""}
-					title={`Settings · ${p.keys.settings}`}
-					onClick={() => show(page === "Settings" ? "Editor" : "Settings")}
-				>
-					<Settings2 />
-				</button>
+				<button type="button" className={page === "Settings" ? "selected" : ""} title="Settings" aria-current={page === "Settings" ? "page" : undefined} onClick={go("settings")}><Settings2 /></button>
 				{win && (
 					<>
 						<i />
@@ -1597,128 +1693,137 @@ function App() {
 				)}
 			</header>
 
-			{/* Row 2: Unified Nav + Tab Strip (matches reference layout!) */}
-			<div className="subbar row">
-				<nav className="navCluster row">
-					{(
-						[
-							["Home", House],
-							["Editor", CodeXml],
-							...(p.plugins.hub ? [["Online", Globe]] : []),
-						] as [string, typeof House][]
-					).map(([label, Icon]) => (
-						<button
-							key={label}
-							type="button"
-							title={label}
-							className={page === label ? "selected" : ""}
-							onClick={() => show(label)}
-						>
-							<Icon />
-							<span>{label}</span>
-						</button>
-					))}
-					<Glider className="navPill" target=".selected" watch={page} />
-				</nav>
-
-				<div className="row tabs grow">
-					<div
-						role="tablist"
-						aria-label="Open scripts"
-						className="row grow tablist"
-						onDoubleClick={(e) => {
-							if (p.doubleClickNewTab && e.target === e.currentTarget) add();
-						}}
-						onWheel={(e) => {
-							if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY;
-						}}
-					>
-						{tabs.map((t) => (
-							<div
-								role="toolbar"
-								aria-label={base(t.id)}
-								key={t.id}
-								onAuxClick={(e) => {
-									if (p.middleClickClose && e.button === 1) {
-										e.preventDefault();
-										run(() => close(t));
-									}
-								}}
-								onContextMenu={(e) => {
-									e.preventDefault();
-									context({ d: t, x: e.clientX, y: e.clientY });
-								}}
-								className={
-									"tab row " +
-									(t === doc ? "current" : t === side ? "beside" : "")
-								}
-							>
-								<button
-									type="button"
-									title={t.id}
-									onClick={() => focus(t.id)}
-								>
-									<Lua id={t.id} />
-									<span>{base(t.id)}</span>
-								</button>
-								<button
-									type="button"
-									className={t.dirty ? "dirty" : ""}
-									title={"Close " + base(t.id)}
-									onClick={() => run(() => close(t))}
-								>
-									<X />
-								</button>
-							</div>
-						))}
-						{action("new", Plus)}
-						<Glider
-							className="tabLine"
-							target=".current"
-							watch={active + tabs.length}
-						/>
-					</div>
-					{action("split", Columns2)}
-					{action("palette", Ellipsis)}
-				</div>
-			</div>
-
 			{/* Main Editor Body */}
 			<div
 				className={"body row grow " + (page === "Editor" ? "here" : "away")}
-				inert={page !== "Editor" || splash}
+				inert={page !== "Editor" || splash || busy}
 			>
-				{p.sidebar && (
-					<aside className="sidebar" style={{ width }}>
-						<Explorer
-							{...explorer}
-							auto={auto}
-							key={root}
-							root={root}
-							items={items}
-							expanded={expanded}
-							active={active}
-							favorites={favorites}
-							recent={recentFiles}
-							plugins={p.plugins}
-							gitBranch={gitBranch}
-							openOnline={openOnline}
-							onOpenRelapseDir={io.native ? openRelapseDir : undefined}
-							onSyncAutoexec={io.native ? syncActiveToAutoexec : undefined}
-							relapseConnected={relapseClients.some((c) => c.ready)}
-						/>
-						<div className="sideFoot">{version}</div>
-						{grip("vertical")}
-					</aside>
-				)}
+				{/* Keep search, scroll and the creation target when hiding the Explorer. */}
+				<aside
+					className="sidebar"
+					aria-label="Explorer"
+					hidden={!p.sidebar}
+					style={{ width }}
+				>
+					<div className="explorerHeading row">
+						<b>Explorer</b>
+						<button
+							type="button"
+							className="openFolder"
+							title="Open folder"
+							onClick={go("folder")}
+						>
+							<FolderOpen />
+						</button>
+					</div>
+					<Explorer
+						{...explorer}
+						auto={auto}
+						key={root}
+						root={root}
+						items={items}
+						expanded={expanded}
+						active={active}
+						favorites={favorites}
+						recent={recentFiles}
+						plugins={p.plugins}
+						gitBranch={gitBranch}
+						openOnline={openOnline}
+						onOpenRelapseDir={io.native ? openRelapseDir : undefined}
+						onSyncAutoexec={io.native ? syncActiveToAutoexec : undefined}
+						relapseConnected={relapseClients.some((c) => c.ready)}
+					/>
+					<div className="sideFoot">{version}</div>
+					<ResizeGrip
+						mode="vertical"
+						value={width}
+						min={178}
+						max={Math.max(200, w - 420)}
+						reset={defaults.width}
+						scale={scale}
+						onChange={(width) => set({ width })}
+					/>
+				</aside>
 
-				<article className="workspace grow">
+				{!Editor || busy || splash ? <div className="empty grow" role="status">
+					{loadError ? <><p>Couldn’t load the editor.</p><button type="button" onClick={retry}>Retry</button></> : "Opening editor…"}
+				</div> : <article className="workspace grow">
+					<div className="subbar row">
+						<div className="row tabs grow">
+							{action("sidebar", PanelLeft)}
+							<i className="tabDivider" />
+							<nav
+								aria-label="Open scripts"
+								className="row grow tablist"
+								onDoubleClick={(e) => {
+									if (p.doubleClickNewTab && e.target === e.currentTarget)
+										add();
+								}}
+								onWheel={(e) => {
+									if (!e.deltaX) e.currentTarget.scrollLeft += e.deltaY;
+								}}
+							>
+								{tabs.map((t) => (
+									<div
+										role="toolbar"
+										aria-label={base(t.id)}
+										key={t.id}
+										onAuxClick={(e) => {
+											if (p.middleClickClose && e.button === 1) {
+												e.preventDefault();
+												run(() => close(t));
+											}
+										}}
+										onContextMenu={(e) => {
+											e.preventDefault();
+											context({ d: t, x: e.clientX, y: e.clientY });
+										}}
+										className={
+											"tab row " +
+											(t === doc ? "current" : t === side ? "beside" : "")
+										}
+									>
+										<button
+											type="button"
+											title={t.id}
+											aria-current={t === doc ? "true" : undefined}
+											aria-label={
+												base(t.id) + (t.dirty ? ", unsaved changes" : "")
+											}
+											onClick={() => focus(t.id)}
+										>
+											<Lua id={t.id} />
+											<span>{base(t.id)}</span>
+										</button>
+										<button
+											type="button"
+											className={t.dirty ? "dirty" : ""}
+											title={"Close " + base(t.id)}
+											onClick={() => run(() => close(t))}
+										>
+											<X />
+										</button>
+									</div>
+								))}
+								<Glider
+									className="tabLine"
+									target=".current"
+									watch={`${active}:${tabs.length}`}
+								/>
+							</nav>
+							{action("new", Plus)}
+							<i className="tabDivider" />
+							{action("split", Columns2)}
+							{action("output", PanelBottom)}
+						</div>
+					</div>
+
 					{doc ? (
 						<div className="row panes grow">
 							{pane(side && right ? side : doc, true)}
 							{side && (
 								<>
-									{grip("split")}
+									<ResizeGrip mode="split" value={clamp(ratio,minRatio,100-minRatio)} min={minRatio} max={100-minRatio} reset={50} scale={scale} onChange={divide} />
 									{pane(right ? doc : side, false)}
 								</>
 							)}
@@ -1727,7 +1832,7 @@ function App() {
 						<div className="empty grow">
 							<Mark size={56} />
 							<h2>Relapse</h2>
-							<p>Liberation Mono · Luau Workspace</p>
+							<p>Open a file or start a new script.</p>
 							<div className="row emptyActions">
 								{action("new", FilePlus2, "New script")}
 								{action("open", FolderOpen, "Open script")}
@@ -1738,7 +1843,7 @@ function App() {
 
 					{p.output && (
 						<section className="output" style={{ height }}>
-							{grip("horizontal")}
+							<ResizeGrip mode="horizontal" value={height} min={90} max={maxHeight} reset={defaults.height} scale={scale} onChange={height => { maximize(false); set({height}); }} />
 							<Console
 								{...terminal}
 								logs={logs}
@@ -1750,7 +1855,7 @@ function App() {
 									!p.lint ||
 									!io.native ||
 									!doc ||
-									active.endsWith(".txt") ||
+									active.toLowerCase().endsWith(".txt") ||
 									model(doc).getValueLength() > 500000
 								}
 								max={max}
@@ -1849,29 +1954,24 @@ function App() {
 							onClick={go("execute")}
 						>
 							<Play fill="currentColor" />
-							Execute{!io.runtime && <LockKeyhole />}
+							Execute
 						</button>
 					</div>
-				</article>
+				</article>}
 			</div>
 
 			{/* Quick Appearance & Glass Popover */}
 			{quickPop && (
-				<div
-					className="menuLayer"
-					onPointerDown={(e) => {
-						if (e.target === e.currentTarget) setQuickPop(false);
-					}}
-				>
+				<Popup label="Quick appearance" close={() => setQuickPop(false)}>
 					<div className="quickPop sheet">
 						<div className="row quickHead">
-							<b>Quick Theme & Glass</b>
+							<b>Quick appearance</b>
 							<div className="grow" />
 							<button
 								type="button"
 								onClick={() => {
 									setQuickPop(false);
-									show("Settings");
+									openSettings();
 								}}
 							>
 								All settings
@@ -1890,7 +1990,7 @@ function App() {
 							))}
 						</div>
 						<label className="quickSlider row">
-							<span>Transparency</span>
+							<span>Surface opacity</span>
 							<input
 								type="range"
 								min={15}
@@ -1909,9 +2009,7 @@ function App() {
 								min={0}
 								max={36}
 								value={p.blur}
-								onChange={(e) =>
-									set({ blur: e.currentTarget.valueAsNumber })
-								}
+								onChange={(e) => set({ blur: e.currentTarget.valueAsNumber })}
 							/>
 							<code>{p.blur}px</code>
 						</label>
@@ -1922,26 +2020,34 @@ function App() {
 								min={0}
 								max={18}
 								value={p.radius}
-								onChange={(e) =>
-									set({ radius: e.currentTarget.valueAsNumber })
-								}
+								onChange={(e) => set({ radius: e.currentTarget.valueAsNumber })}
 							/>
 							<code>{p.radius}px</code>
 						</label>
 					</div>
-				</div>
+				</Popup>
 			)}
 
 			{/* Overlay Views */}
 			{page === "Settings" && (
 				<Settings
+					key={settingsSection}
+					initialSection={settingsSection}
+					backLabel={settingsOrigin.current === "Home" ? "Back to Home" : "Back to editor"}
 					p={p}
+					saveStatus={
+						storageError
+							? "Save failed"
+							: persisted === savedPrefs
+								? "Changes saved"
+								: "Saving…"
+					}
 					set={set}
 					folder={root}
 					pick={go("folder")}
 					reset={() => run(() => pick(demo))}
 					clear={() => history([])}
-					back={go("editor")}
+					back={() => show(settingsOrigin.current)}
 					notify={(msg, kind) => log(msg, kind || "Info", true, "Settings")}
 					onOpenRelapseDir={io.native ? openRelapseDir : undefined}
 					restore={() =>
@@ -1951,7 +2057,11 @@ function App() {
 									"Reset preferences, folder and shortcuts?",
 								)
 							) {
-								prefs({ ...defaults, launch: platformLaunch });
+								set({
+									...defaults,
+									customThemes: p.customThemes,
+									launch: platformLaunch,
+								});
 								divide(50);
 								maximize(false);
 								await pick(demo);
@@ -1983,72 +2093,79 @@ function App() {
 			)}
 
 			{page === "Clients" && (
-				<Clients
-					clients={relapseClients}
-					selectedTargets={selectedTargets}
-					onToggleTarget={toggleTarget}
-					onClearTargets={() => setSelectedTargets([])}
-					launcherPath={p.launcherPath}
-					onOpenRelapseDir={openRelapseDir}
-					back={go("editor")}
-					notify={(msg, kind) => log(msg, kind || "Info", true, "Relapse")}
-					copy={(text) =>
-						run(async () => {
-							await io.copy(text);
-							log("Copied to clipboard", "Success", true, "Clients");
-						})
-					}
-				/>
+				<>
+					{" "}
+					<Clients
+						clients={relapseClients}
+						selectedTargets={selectedTargets}
+						onToggleTarget={toggleTarget}
+						onClearTargets={() => setSelectedTargets([])}
+						launcherPath={p.launcherPath}
+						onOpenRelapseDir={openRelapseDir}
+						back={go("editor")}
+						notify={(msg, kind) => log(msg, kind || "Info", true, "Relapse")}
+						copy={(text) =>
+							run(async () => {
+								await io.copy(text);
+								log("Copied to clipboard", "Success", true, "Clients");
+							})
+						}
+					/>
+					<footer className="clientFoot row">
+						<CircleCheck className="readyIcon" /> <span>{base(root)}</span>
+						<i />
+						<CircleX /> {errors} <TriangleAlert /> {issues.length - errors}
+						<div className="grow" />
+						{doc && (
+							<>
+								<span>{base(doc.id)}</span>
+								<i />
+								Spaces: {p.indent}
+								<i /> UTF-8
+								<i />
+								{languageLabel(doc)}
+							</>
+						)}
+					</footer>
+				</>
 			)}
 
 			{page === "Home" && (
-				<div className="home scroll">
-					<section>
-						<Mark size={56} />
-						<h1>Relapse</h1>
-						<p>
-							Lua &amp; Luau workspace · Liberation Mono 11.92px · {activeTheme.name}
-						</p>
-						<div className="row homeActions">
-							{action("new", FilePlus2, "New script")}
-							{action("open", FolderOpen, "Open script")}
-							{action("folder", FolderOpen, "Open folder")}
-							{p.plugins.hub && action("online", Globe, "Online Hub")}
-							{action("launch", Play, "Launch Roblox")}
-						</div>
-						<h3>Recent scripts</h3>
-						{recentFiles.map((id) => (
-							<button
-								type="button"
-								key={id}
-								onClick={() => run(() => open(id))}
-							>
-								<Clock3 />
-								{base(id)}
-								<span className="grow">{parent(id)}</span>
-								<ArrowRight />
-							</button>
-						))}
-						{!recentFiles.length && <p>Opened scripts will appear here.</p>}
-						{action("editor", ArrowRight, "Return to editor")}
-					</section>
-				</div>
+				<Home
+					version={version}
+					root={root}
+					doc={doc}
+					tabCount={tabs.length}
+					recent={recentFiles}
+					keys={p.keys}
+					go={go}
+					open={explorer.open}
+					recovery={
+						<RecoveryList
+							copies={copies}
+							restore={restoreCopy}
+							discard={discardCopy}
+						/>
+					}
+				>
+					{p.plugins.hub && action("online", Globe, "Online Hub")}
+					{action("launch", Play, "Launch Roblox")}
+					<div className="grow" />
+					{action("settings", Settings2, "Settings")}
+					<button
+						type="button"
+						title="Keyboard shortcuts"
+						onClick={() => openSettings("Shortcuts")}
+					>
+						<Keyboard />
+						<span>Shortcuts</span>
+					</button>
+				</Home>
 			)}
 
 			{/* Rich Tab Context Menu */}
 			{menu && (
-				<div
-					className="menuLayer"
-					role="menu"
-					aria-label="Tab actions"
-					onPointerDown={(e) => {
-						if (e.target === e.currentTarget) context(null);
-					}}
-					onContextMenu={(e) => {
-						e.preventDefault();
-						context(null);
-					}}
-				>
+				<Popup label="Tab actions" menu close={() => context(null)}>
 					<div
 						className="tabMenu sheet"
 						style={{
@@ -2122,9 +2239,12 @@ function App() {
 							Close tab
 						</button>
 					</div>
-				</div>
+				</Popup>
 			)}
 
+			<div className="srOnly" role="status">
+				{toast}
+			</div>
 			{toast && (
 				<button
 					type="button"

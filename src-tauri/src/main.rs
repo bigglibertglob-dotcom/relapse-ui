@@ -335,6 +335,7 @@ fn main() {
             relapse::relapse_grant_dir,
             roblox::local_session,
             roblox::player_avatar,
+            roblox::player_name,
             roblox::experience,
             plugins::git_action,
             plugins::github_search,

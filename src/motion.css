@@ -1,5 +1,4 @@
-/* Movement shared by the whole app. Only opacity and transform are animated.
-   Reduced motion, performance mode and "off" stop all of it through .still. */
+/* Reduced motion, performance mode and global "off" stop movement via .still. */
 
 /* ── Sliding markers ──────────────────────────────────────────────────────── */
 .navCluster,
@@ -20,8 +19,8 @@
 	opacity: 1;
 }
 .navPill {
-	top: calc(50% - 13px);
-	height: 26px;
+	top: calc(50% - 15px);
+	height: 30px;
 	border-radius: var(--radius-sm);
 	background: var(--tint);
 }
@@ -33,64 +32,192 @@ main .navCluster button.selected {
 	background: transparent;
 }
 .navCluster button.selected svg {
-	animation: navIcon calc(var(--dur-med) * 1.8) var(--ease);
+	animation: navIcon var(--tab-time) var(--ease);
+}
+
+/* File tabs, the workspace marker and the settings preview share one scale. */
+main[data-tab-motion] {
+	--tab-time: 0ms;
+	--tab-strength: 0;
+	--tab-shift: 0px;
+}
+main:not(.still)[data-tab-motion="subtle"] {
+	--tab-time: var(--dur-fast);
+	--tab-strength: 0.055;
+}
+main:not(.still)[data-tab-motion="smooth"] {
+	--tab-time: calc(var(--dur-med) * 1.1);
+	--tab-strength: 0.12;
+	--tab-shift: 6px;
+	--tab-glow: 0 -1px 5px color-mix(in srgb, var(--ink) 18%, transparent);
+}
+main:not(.still)[data-tab-motion="expressive"] {
+	--tab-time: calc(var(--dur-med) * 1.65);
+	--tab-strength: 0.21;
+	--tab-shift: 14px;
+	--tab-glow: 0 -1px 9px color-mix(in srgb, var(--ink) 36%, transparent);
+}
+.tabLine,
+.navPill,
+.motionSample {
+	transition-duration: var(--tab-time);
 }
 .tabLine {
 	bottom: 0;
 	height: 2px;
 	background: var(--ink);
+	box-shadow: var(--tab-glow, none);
 }
 .tab {
-	animation: tabOpen var(--dur-med) var(--ease);
+	animation: tabOpen var(--tab-time) var(--ease);
+}
+main[data-tab-motion="off"]
+	:is(
+		.tabLine,
+		.tab,
+		.tab button,
+		.navCluster button,
+		.navPill,
+		.motionSample
+	) {
+	animation: none;
+	transition: none;
+}
+
+/* Only the filename and edge light move. Monaco's pointer coordinates, caret
+   and fixed widgets stay in the same coordinate space throughout the switch. */
+.document > .pane {
+	position: relative;
+}
+.document[data-tab-from="left"] {
+	--tab-edge: left;
+	--tab-start: calc(-1 * var(--tab-shift));
+}
+.document[data-tab-from="right"] {
+	--tab-edge: right;
+	--tab-start: var(--tab-shift);
+}
+.document[data-tab-from] .crumbFile span {
+	animation: tabName var(--tab-time) var(--ease);
+}
+.document[data-tab-from] > .pane {
+	animation: tabReveal var(--tab-time) var(--ease);
+}
+.document[data-tab-from] > .pane::after {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	width: min(38%, 280px);
+	z-index: 1;
+	pointer-events: none;
+	background: linear-gradient(to var(--tab-edge), transparent, var(--ink));
+	transform-origin: var(--tab-edge);
+	opacity: 0;
+	animation: tabSweep var(--tab-time) ease-out;
+}
+.document[data-tab-from="left"] > .pane::after {
+	left: 0;
+}
+.document[data-tab-from="right"] > .pane::after {
+	right: 0;
+}
+main[data-tab-motion="subtle"] .document[data-tab-from] > .pane::after {
+	content: none;
+}
+
+/* Native radios keep arrow-key navigation. The marker doubles as a preview. */
+.tabMotionOption {
+	flex-wrap: wrap;
+}
+.tabMotionOption > div:first-child {
+	min-width: min(215px, 100%);
+}
+.tabMotionPicker {
+	display: flex;
+	position: relative;
+	gap: 2px;
+	margin: 0;
+	padding: 3px;
+	min-width: 0;
+	border: 1px solid var(--edge);
+	border-radius: var(--radius);
+	background: var(--bar-surface);
+}
+.tabMotionPicker label {
+	position: relative;
+	z-index: 1;
+	padding: 7px clamp(5px, 1cqw, 12px);
+	color: var(--muted);
+	font-size: 11.5px;
+	border-radius: var(--radius-sm);
+}
+.tabMotionPicker label:hover {
+	color: var(--bright);
+}
+.tabMotionPicker .selected {
+	color: var(--ink);
+	font-weight: 600;
+}
+.tabMotionPicker label:has(:focus-visible) {
+	outline: 1px solid var(--ink);
+}
+.tabMotionPicker:disabled label {
+	cursor: not-allowed;
+}
+.motionSample {
+	inset-block: 3px;
+	border-radius: var(--radius-sm);
+	background: var(--panel-surface);
+	box-shadow:
+		0 0 0 1px var(--edge),
+		0 1px 3px #1215260a;
+}
+.motionSample::after {
+	content: "";
+	position: absolute;
+	inset: auto 15% 0;
+	height: 2px;
+	border-radius: 2px;
+	background: var(--ink);
+	box-shadow: var(--tab-glow, none);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	main[data-tab-motion]
+		:is(
+			.tab,
+			.tab button,
+			.navCluster button svg,
+			.tabLine,
+			.navPill,
+			.motionSample,
+			.body.here,
+			.homePage,
+			.welcome > *
+		) {
+		animation: none;
+		transition: none;
+	}
 }
 
 /* ── Each page arrives its own way ────────────────────────────────────────── */
 .body.away {
 	visibility: hidden;
 }
-/* See-through pages show the editor behind them, softened so text stays readable */
-.has-backdrop:not(.perf) .body.away {
-	visibility: visible;
-	filter: blur(calc(var(--blur) * 0.22));
+/* Keep background tabs mounted without painting them through other pages. */
+.body.here {
+	animation: fadeIn var(--tab-time) var(--ease);
 }
 
-/* Editor: the panels slide together */
-.body.here aside.sidebar {
-	animation: fromLeft calc(var(--dur-med) * 1.7) var(--ease) backwards;
-}
-.body.here .panes,
-.body.here .empty {
-	animation: fromRight calc(var(--dur-med) * 1.7) var(--ease) backwards;
-}
-.body.here .output,
-.body.here .actions {
-	animation: fromBelow calc(var(--dur-med) * 1.7) var(--ease) backwards;
-}
-
-/* Home: the logo lands, then the rows follow */
+/* Home: let the header stay still as the file list settles into place. */
 main .home {
 	animation: fadeIn var(--dur-med) var(--ease);
 }
-.home:not(.onlineView):not(.clients) section > * {
-	animation: fromBelow calc(var(--dur-med) * 1.8) var(--ease) backwards;
+main .homePage {
+	animation-duration: var(--tab-time);
 }
-.home:not(.onlineView):not(.clients) section > :first-child {
-	animation-name: land;
-}
-.home section > :nth-child(2) {
-	animation-delay: 30ms;
-}
-.home section > :nth-child(3) {
-	animation-delay: 55ms;
-}
-.home section > :nth-child(4) {
-	animation-delay: 80ms;
-}
-.home section > :nth-child(n + 5) {
-	animation-delay: 110ms;
-}
-.home section > :nth-child(n + 8) {
-	animation-delay: 150ms;
+.homePage .welcomeContent {
+	animation: homeEnter var(--tab-time) var(--ease);
 }
 
 /* Online: cards are dealt out */
@@ -106,11 +233,6 @@ main .home {
 }
 .scriptCard:nth-child(3n) {
 	animation-delay: 90ms;
-}
-
-/* Clients: zooms forward */
-.clients section {
-	animation: zoomIn calc(var(--dur-med) * 1.6) var(--ease) backwards;
 }
 
 /* Settings: the list comes from the left, the options from the right */
@@ -147,12 +269,6 @@ main .settings {
 		transform: translateY(-14px);
 	}
 }
-@keyframes fromBelow {
-	from {
-		opacity: 0;
-		transform: translateY(18px);
-	}
-}
 @keyframes zoomIn {
 	from {
 		opacity: 0;
@@ -165,21 +281,37 @@ main .settings {
 		transform: translateY(24px) rotate(1.2deg) scale(0.97);
 	}
 }
-@keyframes land {
+@keyframes homeEnter {
 	from {
-		opacity: 0;
-		transform: translateY(-22px) rotate(-14deg) scale(0.7);
+		transform: translateY(var(--tab-shift));
 	}
 }
 @keyframes navIcon {
 	40% {
-		transform: translateY(-3px) scale(1.14);
+		transform: translateY(calc(-0.2 * var(--tab-shift)));
 	}
 }
 @keyframes tabOpen {
 	from {
 		opacity: 0;
-		transform: translateX(-10px);
+		transform: translateX(calc(-1 * var(--tab-shift)));
+	}
+}
+@keyframes tabName {
+	from {
+		opacity: calc(1 - var(--tab-strength) * 2);
+		transform: translateX(var(--tab-start));
+	}
+}
+@keyframes tabReveal {
+	from {
+		opacity: calc(1 - var(--tab-strength));
+	}
+}
+@keyframes tabSweep {
+	from {
+		opacity: var(--tab-strength);
+		transform: scaleX(0.55);
 	}
 }
 

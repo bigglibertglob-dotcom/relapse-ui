@@ -1,0 +1,448 @@
+.clientPage {
+	position: absolute;
+	inset: var(--chrome) 0 28px;
+	z-index: 8;
+	background:
+		radial-gradient(ellipse at 50% -20%, var(--tint), transparent 65%),
+		var(--bg-surface);
+	color: var(--fg);
+	font-size: 12.5px;
+	animation: fadeIn var(--dur-fast) var(--ease);
+}
+.clientPage,
+.clientPage * {
+	box-sizing: border-box;
+}
+.clientPage section {
+	max-width: 1080px;
+	margin: clamp(24px, 6vh, 60px) auto;
+	padding: 0 32px;
+}
+.clientPage .grow {
+	flex: 1;
+	min-width: 0;
+}
+.clientPage svg {
+	width: 15px;
+	height: 15px;
+	flex: none;
+	stroke-width: 1.7;
+}
+.clientPage button,
+.clientPage input {
+	font: inherit;
+	color: inherit;
+	background: var(--bar-surface);
+	border-radius: var(--radius-sm);
+	padding: 0 9px;
+	height: 30px;
+	border: 1px solid var(--edge);
+	min-width: 0;
+}
+.clientPage button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	cursor: pointer;
+	transition:
+		background var(--dur-fast),
+		color var(--dur-fast);
+}
+.clientPage button:hover {
+	color: var(--bright);
+	background: var(--hover);
+}
+.clientPage .clientBack,
+.clientPage .profileToggle {
+	color: var(--muted);
+	background: none;
+	border: none;
+	padding: 0;
+	height: 28px;
+}
+.clientPage .clientBack:hover,
+.clientPage .profileToggle:hover {
+	background: none;
+	color: var(--ink);
+}
+.clientHeading,
+.clientCount,
+.clientInfo,
+.playerCell,
+.gameCell {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+}
+.clientHeading {
+	margin: 22px 0 18px;
+	gap: 14px;
+}
+.clientHeading h2 {
+	font-size: 26px;
+	font-weight: 620;
+	letter-spacing: -0.7px;
+	color: var(--bright);
+	margin: 0 auto 0 0;
+}
+.clientCount {
+	color: var(--muted);
+	gap: 8px;
+}
+.clientPage .refreshClients {
+	background: var(--hover);
+	width: 33px;
+	border-radius: var(--radius-sm);
+}
+.clientPage .refreshClients:hover {
+	border-color: var(--muted);
+}
+.clientPage .roster {
+	border: 1px solid var(--edge);
+	border-radius: var(--radius-lg);
+	background: var(--bar-surface);
+	overflow: hidden;
+}
+.clientPage .clientRow {
+	display: grid;
+	grid-template-columns: 1fr 1.16fr minmax(145px, 0.7fr) minmax(85px, 0.33fr);
+	align-items: center;
+	gap: 15px;
+	padding: 19px 23px;
+	border-top: 1px solid var(--edge);
+}
+.clientPage .clientRow.heading {
+	padding-block: 13px;
+	color: var(--muted);
+	letter-spacing: 1px;
+	font:
+		600 10.5px Inter,
+		sans-serif;
+	text-transform: uppercase;
+	background: var(--panel-surface);
+	border-top: none;
+}
+.clientPage .clientRow.pinned {
+	background: var(--tint);
+}
+.playerCell,
+.gameCell {
+	gap: 12px;
+}
+.clientPage .portrait,
+.clientPage .gameIcon {
+	flex: none;
+	display: block;
+	width: 54px;
+	height: 54px;
+	background: var(--hover);
+	border-radius: 10px;
+	object-fit: contain;
+}
+.clientPage .gameIcon {
+	width: 50px;
+	height: 50px;
+	object-fit: cover;
+}
+.clientPage .fallback {
+	display: grid;
+	place-items: center;
+	color: var(--muted);
+}
+.clientPage .artButton {
+	height: auto;
+	padding: 0;
+	border: 0;
+	flex: none;
+	cursor: zoom-in;
+	border-radius: 10px;
+}
+.clientPage .artButton:hover {
+	outline: 1px solid var(--ink);
+}
+.clientPage .artDialog {
+	border-radius: 15px;
+	background: var(--bar);
+	border: 1px solid var(--edge);
+	padding: 12px;
+	color: var(--fg);
+	box-shadow: 0 20px 60px #0006;
+	margin: auto;
+}
+.clientPage .artDialog img {
+	display: block;
+	width: min(420px, 58vh);
+	height: auto;
+	border-radius: 10px;
+}
+.clientPage .artDialog button {
+	position: absolute;
+	right: 16px;
+	top: 16px;
+	background: var(--panel);
+	border-radius: 50%;
+	width: 30px;
+	height: 30px;
+	padding: 0;
+}
+.clientPage .clientMeta {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.clientPage .clientMeta b {
+	display: block;
+	color: var(--bright);
+	font-size: 14px;
+	font-weight: 560;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.clientPage .clientMeta small {
+	display: block;
+	margin-top: 4px;
+	color: var(--muted);
+	font-size: 11.5px;
+}
+.clientPage .copyId {
+	display: inline-flex;
+	padding: 0;
+	height: auto;
+	border: none;
+	background: none;
+	gap: 6px;
+	vertical-align: baseline;
+}
+.clientPage .copyId code {
+	font:
+		12px "Liberation Mono",
+		monospace;
+	user-select: text;
+	overflow-wrap: anywhere;
+}
+.clientPage .copyId svg {
+	width: 12px;
+	height: 12px;
+	color: var(--muted);
+}
+.clientPage .place .copyId code {
+	font-size: 11px;
+}
+.clientPage .copyId:hover,
+.clientPage .copyId:hover svg {
+	background: none;
+	color: var(--ink);
+}
+.clientPage .clientTarget {
+	background: var(--bg);
+	border: 1px solid var(--muted);
+	width: 16px;
+	height: 16px;
+	padding: 0;
+	flex: none;
+	border-radius: 4px;
+}
+.clientPage .clientTarget[aria-pressed="true"] {
+	background: var(--ink);
+	border-color: var(--ink);
+	color: var(--bg);
+}
+.clientPage .clientTarget svg {
+	width: 12px;
+	height: 12px;
+	stroke-width: 2.6;
+}
+.clientPage .clientInfo {
+	gap: 9px;
+	margin-top: 13px;
+	color: var(--muted);
+	font-size: 12px;
+	line-height: 1.6;
+	min-height: 28px;
+}
+.clientPage .feedError {
+	grid-column: 1 / -1;
+	color: var(--yellow);
+}
+.clientPage .profileToggle {
+	margin-left: auto;
+	flex: none;
+	font-weight: 500;
+}
+.clientPage .profileToggle[aria-expanded="true"] svg {
+	transform: rotate(180deg);
+}
+.clientPage #clientProfiles {
+	margin-top: 15px;
+	border-top: 1px solid var(--edge);
+	padding-top: 17px;
+}
+.clientPage .profilesHead,
+.clientPage .joinTargetBar,
+.clientPage .profileActions,
+.clientPage .clientNameRow {
+	gap: 7px;
+	flex-wrap: wrap;
+}
+.clientPage .profilesHead h3 {
+	margin: 0;
+	font-size: 15px;
+	letter-spacing: 0;
+	text-transform: none;
+}
+.clientPage .joinTargetBar {
+	margin: 12px 0;
+}
+.clientPage .joinTargetBar input {
+	min-width: 130px;
+}
+.clientPage .profileRow,
+.clientPage .clientEmpty {
+	gap: 12px;
+	padding: 14px 20px;
+}
+.clientPage .profileRow + .profileRow {
+	border-top: 1px solid var(--edge);
+}
+.clientPage .profileRow .portrait {
+	width: 36px;
+	height: 36px;
+}
+.clientPage .badge {
+	font-size: 10.5px;
+	padding: 2px 5px;
+	border-radius: 4px;
+	color: var(--ink);
+	background: var(--tint);
+}
+.clientPage .badgeReady {
+	color: var(--green);
+}
+.clientPage .badgeWait {
+	color: var(--yellow);
+}
+.clientPage button.primary {
+	color: var(--ink);
+	background: var(--tint);
+}
+.clientPage button.primary:hover {
+	border-color: var(--ink);
+}
+.clientPage #clientProfiles p {
+	gap: 8px;
+	color: var(--muted);
+	overflow-wrap: anywhere;
+	font-size: 12px;
+}
+@container (max-width: 990px) {
+	.clientPage section {
+		padding: 0 20px;
+	}
+	.clientPage .clientRow {
+		grid-template-columns: 1fr 1.1fr 137px 75px;
+		gap: 10px;
+		padding: 15px 14px;
+	}
+	.playerCell,
+	.gameCell {
+		gap: 8px;
+	}
+	.clientPage .portrait,
+	.clientPage .gameIcon {
+		width: 40px;
+		height: 40px;
+	}
+	.clientPage .clientMeta b {
+		font-size: 12.5px;
+	}
+	.clientPage .clientMeta small {
+		font-size: 11px;
+	}
+	.clientPage .copyId code,
+	.clientPage .place .copyId code {
+		font-size: 10px;
+	}
+}
+@container (max-width: 780px) {
+	.clientPage section {
+		padding: 0 16px;
+	}
+	.clientPage .clientRow {
+		grid-template-columns: 1fr 1.1fr;
+		gap: 14px;
+	}
+	.clientPage .clientRow.heading > th:nth-child(n + 3) {
+		display: none;
+	}
+	.clientPage [data-label] {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+	}
+	.clientPage [data-label]:before {
+		content: attr(data-label);
+		font-size: 11px;
+		color: var(--muted);
+	}
+	.clientPage .clientInfo {
+		font-size: 11px;
+	}
+	.clientPage .profileRow {
+		padding: 12px;
+		gap: 8px;
+	}
+}
+
+.clientPage :is(table, thead, tbody) {
+	display: block;
+	width: 100%;
+	border-spacing: 0;
+}
+.clientPage td,
+.clientPage th {
+	padding: 0;
+	text-align: left;
+	min-width: 0;
+	font: inherit;
+}
+.clientPage .feedError {
+	font-size: 11px;
+}
+
+.clientFoot {
+	position: absolute;
+	inset: auto 0 0;
+	z-index: 8;
+	height: 28px;
+	box-sizing: border-box;
+	border-top: 1px solid var(--edge);
+	background: var(--bar-surface);
+	color: var(--muted);
+	padding: 0 14px;
+	font-size: 11px;
+	gap: 8px;
+	white-space: nowrap;
+}
+.clientFoot .grow {
+	flex: 1;
+}
+.clientFoot span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	max-width: 34%;
+}
+.clientFoot svg {
+	width: 13px;
+	height: 13px;
+	flex: none;
+}
+.clientFoot i {
+	width: 1px;
+	height: 11px;
+	background: var(--edge);
+	margin: 0 4px;
+}
+.clientFoot .readyIcon {
+	color: var(--green);
+}

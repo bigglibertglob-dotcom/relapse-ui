@@ -21,9 +21,15 @@ For browser UI development use `npm run dev` and open the local address shown by
 
 ## Appearance and console
 
-Settings → Appearance lists the themes in sections: Black & gray, Cool dark, Warm dark, Vivid dark, Light, Holiday and Custom. The palette button in the title bar shows the same list. Each theme sets a matching interface, accent and Relapse syntax palette. Surface transparency shows the desktop through the window, or the background picked in Settings → Background. On Wayland desktops with `ext-background-effect-v1`, such as KDE Plasma, windows behind it are blurred whenever Blur is above 0. Choose a swatch or use the custom color picker after selecting the theme. The previous default violet accent migrates to Graphite blue. Selecting Monaco under Editor colors uses Monaco's own light or dark palette. Dragging UI scale previews the percentage and applies the scale on release.
+Press Ctrl+comma to open Settings. Search across categories, theme names and keyboard shortcuts. Escape clears a search, then returns to the editor.
 
-The console shows the last 300 session messages. Use the magnifier to filter the current view and Escape to return. The console uses the current theme's colors. Console text cannot be selected. Copy exports visible messages, including timestamps when enabled. Scrolling up pauses automatic following. Use the down arrow to resume. Clear removes session messages and preserves active diagnostics. Select a problem to jump to its location. The narrowest layouts hide timestamps and follow controls to keep the panel compact.
+- **Appearance** shows three theme previews. Choose **Browse all themes** for the full gallery, or use the palette in the title bar. Pick an accent, then adjust UI scale, layout and menus. **Custom themes** lets you create or import a palette.
+- **Background** controls surface opacity, wallpaper and seasonal effects. Glass blur in Appearance affects menus and supported Wayland desktops; wallpaper blur is independent.
+- **Editor** has a live typography preview, typing, code display, cursor and diagnostics settings. **Accessibility** includes motion and performance options.
+- **Files & saving** controls the default folder, recent history and auto-save. Auto-save can run one second after the last edit in each existing file or when its editor loses focus. New drafts require a manual save.
+- **General** holds startup, tabs, panels, settings backup and reset. Copy JSON to the clipboard, or paste a backup to replace the included preferences. Restoring defaults preserves installed custom themes.
+
+The console shows the last 300 session messages. Use the magnifier to filter the current view and Escape to return. Select message text or use Copy to export visible messages, including timestamps when enabled. Scrolling up pauses automatic following. Use the down arrow to resume. Clear removes session messages and preserves active diagnostics. Select a problem to jump to its location. The narrowest layouts hide timestamps and follow controls to keep the panel compact.
 
 ## Side editor, tabs and Clients
 
@@ -49,12 +55,12 @@ Scripts are written by strangers and are not checked. Opening, inserting or copy
 
 ## Working with scripts
 
-- Start in the editable Starter library. It is stored in local webview storage. Use Save as to export examples. Open folder switches the default directory and keeps current tabs open. The root folder button in the explorer also opens the directory picker.
-- Select a folder row to target it for New file or New folder. Hover over those actions to check the target. Explorer search and the palette include loaded folders, favorites and recent scripts. Expand native directories to load their children. Refresh rescans the listing. It preserves open buffers.
+- Start in the editable Starter library. It is stored in local webview storage. Use Save as to export examples. Open folder in the Explorer heading switches the default directory and keeps current tabs open.
+- Select a folder row to target it for New file or New folder. Click the root name to target the top level again. Hover over the actions to check the target. Explorer search and the palette include loaded folders, favorites and recent scripts. Expand native directories to load their children. Refresh rescans the listing. It preserves open buffers.
 - Supported disk files are UTF-8 .lua, .luau and .txt up to 16 MiB. The backend remembers paths selected through native dialogs in access.json in the app data directory. Remove this file with the app closed to revoke saved paths. Clear history only clears the recent list. Normal Save checks the previous contents before replacing a file via a temporary file. Use Save as if the disk copy changed. Settings, layout and saved tab paths persist. Unsaved edits stay in memory and prompt before closing. There is no crash recovery.
 - Ctrl+K opens commands and files. Use arrows and Enter to choose. Esc dismisses the palette or returns from Settings. Ctrl+N/O/S create, open and save. Ctrl+Shift+S opens Save as. Ctrl+W closes a tab. Ctrl+B and Ctrl+J toggle panels. Ctrl+backslash opens an independent .lua draft beside the current script. Use the same shortcut to collapse the split and keep both tabs. Drag separators to resize or double-click to reset. Ctrl+comma opens Settings. Command works as Ctrl on macOS.
-- Monaco provides Ctrl+F search, Ctrl+H replace, undo, redo, bracket matching, indentation folding, minimap and word suggestions. The Hotkeys page remaps workspace commands and checks duplicates and common reserved editor combinations. System shortcuts and Monaco bindings may take precedence.
-- Launch Roblox launches the default Relapse profile via `~/.local/bin/relapse-launcher` on Linux (or `roblox:` on Windows/macOS). Choose Browser in Behavior to open Roblox Discover.
+- Monaco provides Ctrl+F search, Ctrl+H replace, undo, redo, bracket matching, indentation folding, minimap and word suggestions. The Shortcuts page remaps workspace commands and checks duplicates and common reserved editor combinations. System shortcuts and Monaco bindings may take precedence.
+- Launch Roblox launches the default Relapse profile via `~/.local/bin/relapse-launcher` on Linux (or `roblox:` on Windows/macOS). Choose Browser in General to open Roblox Discover.
 - Execute (`Ctrl+Enter`) submits the active script to all ready Relapse clients (or the clients pinned in the Clients page), streaming output into the Console when output redirection is enabled.
 
 ## Language support
@@ -83,7 +89,7 @@ The frontend tests cover paths, names, warning positions and shortcut normalizat
 - src/main.tsx coordinates navigation, commands, tabs, panels and session restoration.
 - src/Editor.tsx owns Monaco models, themes, markers and completion providers.
 - src/Explorer.tsx, Settings.tsx, Console.tsx and Overlay.tsx implement the explorer, preferences, output panel and command palette. ThemePicker.tsx and themes.ts share colors with Monaco.
-- src/state.ts defines settings, path utilities, warnings and starter scripts. src/io.ts separates local storage and desktop requests.
+- src/state.ts defines settings, path utilities, warnings and starter scripts. src/documents.ts handles delayed saves, save-time text cleanup and restorable pane layouts. src/io.ts separates local storage and desktop requests.
 - src/style.css contains design tokens, layout, motion and responsive rules.
 - src-tauri/src/main.rs owns native dialogs, scoped file operations, the clipboard, launching and parser commands. Tauri capabilities live in src-tauri/capabilities.
 

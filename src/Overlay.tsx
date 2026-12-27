@@ -8,7 +8,78 @@ import {
 	Search,
 	X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+	type ReactNode,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
+
+// Use native modal focus containment and restore the invoker on dismissal.
+function useDialog() {
+	const ref = useRef<HTMLDialogElement>(null);
+	useLayoutEffect(() => {
+		const dialog = ref.current!;
+		dialog.showModal();
+		return () => dialog.close();
+	}, []);
+	return ref;
+}
+
+export function Popup({
+	label,
+	close,
+	children,
+	menu = false,
+}: {
+	label: string;
+	close: () => void;
+	children: ReactNode;
+	menu?: boolean;
+}) {
+	const ref = useDialog();
+	return (
+		<dialog
+			className="menuLayer"
+			ref={ref}
+			aria-label={label}
+			onCancel={close}
+			onPointerDown={(e) => {
+				if (e.target === e.currentTarget) close();
+			}}
+			onContextMenu={(e) => {
+				if (menu) {
+					e.preventDefault();
+					close();
+				}
+			}}
+			onKeyDown={(e) => {
+				if (!menu || !["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key))
+					return;
+				e.preventDefault();
+				const buttons = [
+					...e.currentTarget.querySelectorAll<HTMLButtonElement>(
+						"button:not(:disabled)",
+					),
+				];
+				const index = buttons.indexOf(
+					document.activeElement as HTMLButtonElement,
+				);
+				const next =
+					e.key === "Home"
+						? 0
+						: e.key === "End"
+							? buttons.length - 1
+							: (index + (e.key === "ArrowUp" ? -1 : 1) + buttons.length) %
+								buttons.length;
+				buttons[next]?.focus();
+			}}
+		>
+			{children}
+		</dialog>
+	);
+}
 
 export type Action = { name: string; hint?: string; run: () => void };
 export type Modal =
@@ -25,7 +96,8 @@ export type Modal =
 export function Overlay({ modal, close }: { modal: Modal; close: () => void }) {
 	const [q, query] = useState("initial" in modal ? modal.initial || "" : ""),
 		[i, index] = useState(0),
-		ref = useRef<HTMLDialogElement>(null);
+		ref = useDialog();
+	const palette = "actions" in modal;
 
 	const actions =
 		"actions" in modal
@@ -35,7 +107,6 @@ export function Overlay({ modal, close }: { modal: Modal; close: () => void }) {
 			: [];
 
 	useEffect(() => {
-		ref.current?.showModal();
 		if ("initial" in modal && modal.initial) {
 			const input = ref.current?.querySelector("input");
 			input?.focus();
@@ -48,7 +119,7 @@ export function Overlay({ modal, close }: { modal: Modal; close: () => void }) {
 		ref.current
 			?.querySelector(".selected")
 			?.scrollIntoView({ block: "nearest" });
-	}, [i]);
+	}, [i, q]);
 
 	function submit() {
 		if ("submit" in modal) {
@@ -78,6 +149,7 @@ export function Overlay({ modal, close }: { modal: Modal; close: () => void }) {
 	return (
 		<dialog
 			ref={ref}
+			aria-label={palette ? "Command palette" : modal.title}
 			className="sheet"
 			onCancel={close}
 			onPointerDown={(e) => {
@@ -88,9 +160,16 @@ export function Overlay({ modal, close }: { modal: Modal; close: () => void }) {
 			<div className="row">
 				<PromptIcon />
 				<input
-					ref={(el) => {
-						el?.focus();
-					}}
+					aria-label={palette ? "Search commands and files" : modal.title}
+					{...(palette
+						? {
+								role: "combobox",
+								"aria-expanded": true,
+								"aria-controls": "palette-results",
+								"aria-activedescendant": actions[i] ? `result-${i}` : undefined,
+								"aria-autocomplete": "list" as const,
+							}
+						: {})}
 					placeholder={
 						"title" in modal
 							? modal.placeholder || modal.title
@@ -102,8 +181,9 @@ export function Overlay({ modal, close }: { modal: Modal; close: () => void }) {
 						index(0);
 					}}
 					onKeyDown={(e) => {
+						if (e.nativeEvent.isComposing) return;
 						if (e.key === "Enter") submit();
-						if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+						if (palette && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
 							e.preventDefault();
 							index(
 								(i + (e.key === "ArrowDown" ? 1 : -1) + actions.length) %
@@ -117,24 +197,37 @@ export function Overlay({ modal, close }: { modal: Modal; close: () => void }) {
 				</button>
 			</div>
 			{"actions" in modal ? (
-				<div className="scroll">
-					{actions.map((a, n) => (
-						<button
-							type="button"
-							key={a.name + a.hint + n}
-							className={i === n ? "selected" : ""}
-							onClick={() => {
-								close();
-								a.run();
-							}}
-						>
-							<ArrowRight />
-							<span className="grow">{a.name}</span>
-							<kbd>{a.hint}</kbd>
-						</button>
-					))}
-					{!actions.length && <p className="mutedEmpty">No results</p>}
-				</div>
+				<>
+					<div
+						className="scroll"
+						id="palette-results"
+						role="listbox"
+						aria-label="Commands and files"
+					>
+						{actions.map((a, n) => (
+							<button
+								type="button"
+								role="option"
+								id={`result-${n}`}
+								aria-selected={i === n}
+								tabIndex={-1}
+								key={a.name + a.hint + n}
+								className={i === n ? "selected" : ""}
+								onClick={() => {
+									close();
+									a.run();
+								}}
+							>
+								<ArrowRight />
+								<span className="grow">{a.name}</span>
+								<kbd>{a.hint}</kbd>
+							</button>
+						))}
+					</div>
+					<div className="paletteStatus" role="status">
+						{actions.length ? `${actions.length} results` : "No results"}
+					</div>
+				</>
 			) : (
 				<div className="row modalFoot">
 					<button type="button" onClick={close}>

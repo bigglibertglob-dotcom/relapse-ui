@@ -56,6 +56,8 @@ test("scheduler warnings have line numbers", () => {
 
 test("key normalization and unique defaults", () => {
 	assert.equal(combo({ key: "s", metaKey: true, shiftKey: true }), shortcuts.as);
+	assert.equal(combo({ key: "+", ctrlKey: true, shiftKey: true }), shortcuts.zoomIn);
+	assert.equal(combo({ key: "+", metaKey: true }), shortcuts.zoomIn);
 	assert.equal(
 		new Set(Object.values(shortcuts)).size,
 		Object.keys(shortcuts).length,

@@ -9,7 +9,7 @@ import {
 	type Source,
 	sourceNames,
 } from "./scripts";
-import { demo, examples, load, parent, type Issue, warnings } from "./state";
+import { demo, examples, parent, type Issue, warnings } from "./state";
 
 export const native = isTauri();
 
@@ -22,12 +22,33 @@ export const confirmAction = (message: string) =>
 export const frost = (on: boolean) =>
 	native ? invoke<boolean>("frost", { on }) : Promise.resolve(true);
 
-const library = load<Record<string, string | null>>("library", {
+type Library = Record<string, string | null>;
+const starter: Library = {
 	...examples,
 	"Starter/Client": null,
 	"Starter/Server": null,
 	"Starter/Shared": null,
-});
+};
+
+function readLibrary(): Library {
+	const saved = localStorage.getItem("library");
+	if (saved === null) return { ...starter };
+	const library = JSON.parse(saved);
+	if (!library || typeof library !== "object" || Array.isArray(library))
+		throw Error("Cannot read the Starter library.");
+	return library;
+}
+
+// Always merge into the latest stored snapshot, even with two windows open.
+async function editLibrary(change: (library: Library) => void) {
+	function commit() {
+		const library = readLibrary();
+		change(library);
+		localStorage.setItem("library", JSON.stringify(library));
+	}
+	if (navigator.locks) await navigator.locks.request("relapse-starter", commit);
+	else commit();
+}
 
 export const local = (p: string) => p === demo || p.startsWith(demo + "/");
 
@@ -42,6 +63,7 @@ export function choose(kind: string, dir: string, name = "") {
 
 export async function list(path: string): Promise<[string, boolean][]> {
 	if (!local(path)) return invoke("list", { path });
+	const library = readLibrary();
 	return Object.keys(library)
 		.filter((k) => parent(k) === path)
 		.map((k) => [k, library[k] === null]);
@@ -49,6 +71,7 @@ export async function list(path: string): Promise<[string, boolean][]> {
 
 export async function read(path: string) {
 	if (!local(path)) return invoke<string>("read", { path });
+	const library = readLibrary();
 	if (library[path] == null) throw Error("Missing script");
 	return library[path];
 }
@@ -58,19 +81,28 @@ export async function write(
 	text: string,
 	previous: string | null,
 ) {
-	if (!local(path)) return invoke<void>("write", { path, text, previous });
-	if (previous === null && path in library) throw Error("That name is taken");
-	localStorage.setItem("library", JSON.stringify({ ...library, [path]: text }));
-	library[path] = text;
+	if (!local(path)) {
+		const maxBytes = 16 * 1024 * 1024;
+		if (text.length > maxBytes / 3 && new Blob([text]).size > maxBytes)
+			throw Error(
+				"Files larger than 16 MiB cannot be reopened. Reduce the file size before saving.",
+			);
+		return invoke<void>("write", { path, text, previous });
+	}
+	await editLibrary((library) => {
+		if (previous === null && path in library) throw Error("That name is taken");
+		if (previous !== null && library[path] !== previous)
+			throw Error("The saved script changed. Use Save as to keep your edits.");
+		library[path] = text;
+	});
 }
 
 export async function create(path: string, folder: boolean) {
 	if (!local(path)) return invoke<void>("create", { path, folder });
-	await write(path, "", null);
-	if (folder) {
-		library[path] = null;
-		localStorage.setItem("library", JSON.stringify(library));
-	}
+	await editLibrary((library) => {
+		if (path in library) throw Error("That name is taken");
+		library[path] = folder ? null : "";
+	});
 }
 
 export async function diagnose(text: string): Promise<Issue[]> {
@@ -93,7 +125,7 @@ export async function launch(web: boolean) {
 	if (native) return invoke<void>("launch", { web });
 	if (!web)
 		throw Error(
-			"Desktop launch needs the Tauri app. Select Browser in Behavior.",
+			"Desktop launch needs the Tauri app. Select Browser in General.",
 		);
 	window.open("https://www.roblox.com/discover", "_blank", "noopener");
 }
@@ -220,7 +252,9 @@ export async function relapseConfigSet(
 	launcherOverride?: string,
 ): Promise<RelapseConfig> {
 	if (!native) {
-		throw Error("Open the Relapse desktop app to update Relapse configuration.");
+		throw Error(
+			"Open the Relapse desktop app to update Relapse configuration.",
+		);
 	}
 	return invoke<RelapseConfig>("relapse_config_set", {
 		patch,
@@ -289,7 +323,8 @@ export async function relapseAutoexecRemove(name: string): Promise<void> {
 export async function relapseGrantDir(
 	kind: "workspace" | "autoexec",
 ): Promise<string> {
-	if (!native) throw Error("Open the Relapse desktop app to open local folders.");
+	if (!native)
+		throw Error("Open the Relapse desktop app to open local folders.");
 	return invoke<string>("relapse_grant_dir", { kind });
 }
 
@@ -351,15 +386,14 @@ export async function rename(path: string, next: string, previous: string) {
 	if (path.startsWith("untitled:")) return;
 	if (!local(path))
 		return invoke<void>("rename_script", { path, next, previous });
-	if (next in library)
-		throw Error("A script or folder already uses that name.");
-	if (library[path] !== previous)
-		throw Error("The saved script changed. Reopen it before renaming.");
-	const changed = { ...library, [next]: previous };
-	delete changed[path];
-	localStorage.setItem("library", JSON.stringify(changed));
-	library[next] = previous;
-	delete library[path];
+	await editLibrary((library) => {
+		if (next in library)
+			throw Error("A script or folder already uses that name.");
+		if (library[path] !== previous)
+			throw Error("The saved script changed. Reopen it before renaming.");
+		library[next] = previous;
+		delete library[path];
+	});
 }
 
 // ── Plugin & Background I/O ──────────────────────────────────────────────────
@@ -441,7 +475,8 @@ export async function githubFiles(
 	repo: string,
 	branch: string,
 ): Promise<RepoFile[]> {
-	if (native) return invoke<RepoFile[]>("github_files", { owner, repo, branch });
+	if (native)
+		return invoke<RepoFile[]>("github_files", { owner, repo, branch });
 	const res = await fetch(
 		`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/git/trees/${encodeURIComponent(branch)}?recursive=1`,
 		{ headers: { Accept: "application/vnd.github+json" } },
@@ -484,7 +519,9 @@ export async function scriptList(
 	filters: Filter[],
 ): Promise<ScriptPage> {
 	if (!native)
-		throw Error(`Open the Relapse desktop app to browse ${sourceNames[source]}.`);
+		throw Error(
+			`Open the Relapse desktop app to browse ${sourceNames[source]}.`,
+		);
 	return parsePage(
 		source,
 		await invoke("script_list", { source, query, page, sort, filters }),

@@ -1,5 +1,6 @@
 import {
 	Check,
+	ChevronDown,
 	Copy,
 	Download,
 	ImagePlus,
@@ -14,6 +15,7 @@ import * as io from "./io";
 import type { Prefs } from "./state";
 import {
 	accents,
+	allThemes,
 	parseThemeExtension,
 	type ThemeDef,
 	themeFor,
@@ -27,75 +29,177 @@ type Props = {
 	notify?: (msg: string, kind?: string) => void;
 };
 
-export function ThemePicker({ p, set }: Props) {
+/** A miniature workspace rendered with the same palette as the real editor. */
+function ThemePreview({ t }: { t: ThemeDef }) {
+	const [key, call, str, builtin, number, comment] = t.tokens.map(
+		(c) => `#${c}`,
+	);
+	return (
+		<svg
+			className="themePreview"
+			aria-hidden="true"
+			viewBox="0 0 160 74"
+			preserveAspectRatio="none"
+		>
+			<rect width="160" height="74" fill={t.bg} />
+			<path fill={t.bar} d="M0 0h160v14H38v60H0Z" />
+			<path stroke={t.edge} d="M0 14H160M38 14V74" />
+			<g fill={t.muted}>
+				<circle cx="8" cy="7" r="1.8" fill={t.accent} />
+				<circle cx="14" cy="7" r="1.8" opacity=".6" />
+				<circle cx="20" cy="7" r="1.8" opacity=".35" />
+			</g>
+			<rect
+				x="4"
+				y="29"
+				width="30"
+				height="9"
+				rx="2"
+				fill={t.accent}
+				opacity=".16"
+			/>
+			<g fill="none" strokeWidth="3.3" strokeLinecap="round">
+				<path
+					stroke={t.muted}
+					opacity=".36"
+					d="M8 23h16M13 44h15M13 54h11M8 64h20"
+				/>
+				<path stroke={t.accent} d="M13 33.5h16" />
+				<path stroke={comment} opacity=".8" d="M51 24h40" />
+				<path stroke={key} d="M51 34h15M51 44h23M62 54h14M51 64h13" />
+				<path stroke={builtin} d="M73 34h18M105 44h13" />
+				<path stroke={call} d="M81 44h17M83 54h13" />
+				<path stroke={str} d="M99 34h28M103 54h13" />
+				<path stroke={number} d="M123 54h7" />
+			</g>
+		</svg>
+	);
+}
+
+export function ThemePicker({
+	p,
+	set,
+	results,
+}: Props & { results?: ThemeDef[] }) {
+	const [expanded, expand] = useState(false);
 	const [cat, setCat] = useState("all");
 	const groups = themeSections(p.customThemes, cat);
+	const featured = [
+		"Falcon",
+		"Dark",
+		["Falcon", "Dark"].includes(p.theme) ? "TokyoNight" : p.theme,
+	];
+	if (results)
+		return (
+			<div className="themeGrid">
+				{results.map((t) => (
+					<ThemeButton key={t.id} t={t} p={p} set={set} />
+				))}
+			</div>
+		);
 
 	return (
 		<div className="themeSection">
-			<div className="row themeTabs">
-				{[
-					["all", "All"],
-					["dark", "Dark"],
-					["light", "Light"],
-					["holiday", "Holiday"],
-					["custom", `Custom (${p.customThemes.length})`],
-				].map(([id, label]) => (
-					<button
+			<div className="row galleryHeading">
+				<h3 className="grow">Color theme</h3>
+				<button
+					type="button"
+					aria-expanded={expanded}
+					onClick={() => expand(!expanded)}
+				>
+					{expanded
+						? "Hide gallery"
+						: `Browse all ${allThemes(p.customThemes).length} themes`}
+					<ChevronDown />
+				</button>
+			</div>
+			<div className="themePreviews">
+				{featured.map((id) => (
+					<ThemeButton
 						key={id}
-						type="button"
-						className={cat === id ? "selected" : ""}
-						onClick={() => setCat(id)}
-					>
-						{label}
-					</button>
+						t={themeFor(id, p.customThemes)}
+						p={p}
+						set={set}
+						preview
+					/>
 				))}
 			</div>
-			{groups.map(({ title, themes }) => (
-				<div className="themeGroup" key={title}>
-					<h3>
-						{title} <small>{themes.length}</small>
-					</h3>
-					<div className="themeGrid">
-						{themes.map((t) => (
-							<ThemeButton key={t.id} t={t} p={p} set={set} />
+			{expanded && (
+				<div className="themeGallery scroll">
+					<div className="row themeTabs">
+						{[
+							["all", "All"],
+							["dark", "Dark"],
+							["light", "Light"],
+							["holiday", "Holiday"],
+							["custom", `Custom (${p.customThemes.length})`],
+						].map(([id, label]) => (
+							<button
+								key={id}
+								type="button"
+								className={cat === id ? "selected" : ""}
+								aria-pressed={cat === id}
+								onClick={() => setCat(id)}
+							>
+								{label}
+							</button>
 						))}
 					</div>
+					{groups.map(({ title, themes }) => (
+						<div className="themeGroup" key={title}>
+							<h3>
+								{title} <small>{themes.length}</small>
+							</h3>
+							<div className="themeGrid">
+								{themes.map((t) => (
+									<ThemeButton key={t.id} t={t} p={p} set={set} />
+								))}
+							</div>
+						</div>
+					))}
+					{!groups.length && (
+						<small className="mutedEmpty">
+							Create or import your first theme in Custom themes.
+						</small>
+					)}
 				</div>
-			))}
-			{!groups.length && (
-				<small className="mutedEmpty">
-					No custom themes yet. Create or import one in Theme Extensions.
-				</small>
 			)}
 		</div>
 	);
 }
 
 /** One theme as a small swatch with its name; used in Settings and quick themes. */
-export function ThemeButton({ t, p, set }: Props & { t: ThemeDef }) {
+export function ThemeButton({
+	t,
+	p,
+	set,
+	preview,
+}: Props & { t: ThemeDef; preview?: boolean }) {
 	const active = t.id === p.theme;
 	return (
 		<button
 			type="button"
-			className="themeChip"
+			className={preview ? "themeCard" : "themeChip"}
 			aria-pressed={active}
 			title={t.name}
 			onClick={() =>
 				set({
 					theme: t.id,
 					accent: t.accent,
-					...(t.category === "holiday" ? { holidayFx: true } : {}),
 				})
 			}
 		>
-			<i aria-hidden="true" style={{ background: t.bg, borderColor: t.edge }}>
-				<b style={{ background: t.accent }} />
-				<b style={{ background: "#" + t.tokens[1] }} />
-				<b style={{ background: "#" + t.tokens[2] }} />
-			</i>
+			{preview ? (
+				<ThemePreview t={t} />
+			) : (
+				<i aria-hidden="true" style={{ background: t.bg, borderColor: t.edge }}>
+					<b style={{ background: t.accent }} />
+					<b style={{ background: "#" + t.tokens[1] }} />
+					<b style={{ background: "#" + t.tokens[2] }} />
+				</i>
+			)}
 			<span>{t.name}</span>
-			{active && <Check />}
+			{active && <Check className="themeCheck" />}
 		</button>
 	);
 }
@@ -107,14 +211,21 @@ export function AccentPicker({ p, set }: Props) {
 		<div className="option">
 			<div>
 				Accent color
-				<small>Highlights, cursor, selection, and selected controls</small>
+				<small>
+					{p.accent.toUpperCase()} ·{" "}
+					{p.accent === currentTheme.accent ? "Theme default" : "Custom accent"}
+				</small>
 			</div>
 			<div className="swatches">
 				{options.map((accent) => (
 					<button
 						type="button"
 						key={accent}
-						title={accent}
+						title={
+							accent === currentTheme.accent
+								? `Theme default · ${accent}`
+								: accent
+						}
 						aria-label={"Accent " + accent}
 						aria-pressed={p.accent === accent}
 						style={{ background: accent }}
@@ -171,10 +282,7 @@ export function WallpaperPicker({ p, set, notify }: Props) {
 			<div className="option">
 				<div>
 					Background mode
-					<small>
-						What shows through the panels: your desktop and other windows, a
-						preset, an image or GIF, or a holiday scene
-					</small>
+					<small>Choose what shows through the window.</small>
 				</div>
 				<div className="segmented row">
 					{(
@@ -190,6 +298,7 @@ export function WallpaperPicker({ p, set, notify }: Props) {
 							key={id}
 							type="button"
 							className={p.bgMode === id ? "selected" : ""}
+							aria-pressed={p.bgMode === id}
 							onClick={() =>
 								id === "none"
 									? set({ bgMode: "none", surfaceOpacity: 100 })
@@ -207,18 +316,14 @@ export function WallpaperPicker({ p, set, notify }: Props) {
 					{wallpapers.map((wp) => (
 						<button
 							key={wp.id}
+							aria-pressed={p.bgPreset === wp.id}
 							type="button"
-							className={
-								"wpCard " + (p.bgPreset === wp.id ? "selected" : "")
-							}
+							className={"wpCard " + (p.bgPreset === wp.id ? "selected" : "")}
 							onClick={() =>
 								enableBackdrop({ bgMode: "preset", bgPreset: wp.id })
 							}
 						>
-							<div
-								className="wpThumb"
-								style={{ background: wp.preview }}
-							/>
+							<div className="wpThumb" style={{ background: wp.preview }} />
 							<span>{wp.name}</span>
 						</button>
 					))}
@@ -235,6 +340,7 @@ export function WallpaperPicker({ p, set, notify }: Props) {
 						<label className="input grow">
 							<input
 								value={urlDraft}
+								aria-label="Background image URL"
 								onChange={(e) => setUrlDraft(e.target.value)}
 								placeholder="Or paste an image / .gif URL (https://…)"
 							/>
@@ -271,9 +377,7 @@ export function WallpaperPicker({ p, set, notify }: Props) {
 							<div>
 								<b>Active custom background</b>
 								<small>
-									Supports static PNG/JPG/WebP/SVG and animated GIFs. Adjust
-									Surface transparency & Glass blur in Appearance for frosted
-									glass depth.
+									Lower surface opacity to reveal more of the image.
 								</small>
 							</div>
 						</div>
@@ -369,17 +473,18 @@ export function ThemeExtensionsPanel({ p, set, notify }: Props) {
 		<div className="extPanel">
 			<div className="extCard">
 				<div className="row extHead">
-					<b>Create Custom Theme Extension</b>
+					<b>Create a theme</b>
 					<div className="grow" />
 					<button type="button" onClick={exportCurrent}>
 						<Copy />
-						Export Active JSON
+						Copy active theme JSON
 					</button>
 				</div>
 				<div className="row extNameRow">
 					<label className="input grow">
 						<input
 							value={name}
+							aria-label="Theme name"
 							onChange={(e) => setName(e.target.value)}
 							placeholder="Theme name"
 						/>
@@ -388,6 +493,7 @@ export function ThemeExtensionsPanel({ p, set, notify }: Props) {
 						<button
 							type="button"
 							className={light ? "selected" : ""}
+							aria-pressed={light}
 							onClick={() => setLight(true)}
 						>
 							Light base
@@ -395,6 +501,7 @@ export function ThemeExtensionsPanel({ p, set, notify }: Props) {
 						<button
 							type="button"
 							className={!light ? "selected" : ""}
+							aria-pressed={!light}
 							onClick={() => setLight(false)}
 						>
 							Dark base
@@ -428,13 +535,14 @@ export function ThemeExtensionsPanel({ p, set, notify }: Props) {
 				</div>
 				<button type="button" className="primary" onClick={saveNewTheme}>
 					<Plus />
-					Save & Activate Theme
+					Save and apply
 				</button>
 			</div>
 
 			<div className="extCard">
-				<b>Import Theme JSON (Relapse or VS Code format)</b>
+				<b>Import a Relapse or VS Code theme</b>
 				<textarea
+					aria-label="Theme JSON"
 					className="jsonBox"
 					rows={4}
 					value={importText}
@@ -449,21 +557,18 @@ export function ThemeExtensionsPanel({ p, set, notify }: Props) {
 						onClick={importJson}
 					>
 						<Upload />
-						Import Theme Extension
+						Import theme
 					</button>
 				</div>
 			</div>
 
 			{p.customThemes.length > 0 && (
 				<div className="extCard">
-					<b>Installed Custom Themes ({p.customThemes.length})</b>
+					<b>Installed themes ({p.customThemes.length})</b>
 					<div className="customList">
 						{p.customThemes.map((t) => (
 							<div key={t.id} className="row customRow">
-								<span
-									className="dot"
-									style={{ background: t.accent }}
-								/>
+								<span className="dot" style={{ background: t.accent }} />
 								<span className="grow">{t.name}</span>
 								<button
 									type="button"
@@ -479,7 +584,9 @@ export function ThemeExtensionsPanel({ p, set, notify }: Props) {
 										const next = p.customThemes.filter((x) => x.id !== t.id);
 										set({
 											customThemes: next,
-											...(p.theme === t.id ? { theme: "Falcon" } : {}),
+											...(p.theme === t.id
+												? { theme: "Falcon", accent: themeFor("Falcon").accent }
+												: {}),
 										});
 									}}
 								>

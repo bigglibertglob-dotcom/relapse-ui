@@ -1,10 +1,10 @@
 import {
 	Accessibility,
 	ArrowLeft,
+	BookMarked,
 	CodeXml,
-	Download,
+	Copy,
 	Folder,
-	Gauge,
 	Image,
 	Keyboard,
 	Palette,
@@ -15,18 +15,31 @@ import {
 	Sparkles,
 	Terminal,
 	Upload,
+	X,
 } from "lucide-react";
-import { memo, type PointerEvent, useEffect, useRef, useState } from "react";
-import * as io from "./io";
 import {
+	Fragment,
+	memo,
+	type PointerEvent,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
+import * as io from "./io";
+import { Glider } from "./Motion";
+import { Profiles } from "./Profiles";
+import {
+	choices,
 	combo,
 	defaults,
-	migratePrefs,
+	importPrefs,
+	ranges,
+	shortcutError,
 	type PluginMap,
 	type Prefs,
 	transparency,
 } from "./state";
-import { seasonalThemeId } from "./themes";
+import { allThemes, seasonalThemeId, themeFor } from "./themes";
 import {
 	AccentPicker,
 	ThemeExtensionsPanel,
@@ -34,306 +47,278 @@ import {
 	WallpaperPicker,
 } from "./ThemePicker";
 
-type Field = [
-	keyof Prefs,
-	string,
-	string,
-	(string[] | [number, number, number])?,
-];
-
-const sections: Record<string, Field[]> = {
-	Appearance: [
-		["theme", "Theme", "Choose from Light, Dark, Holiday, or Custom themes"],
-		["accent", "Accent color", "Highlights, cursor, selection, and controls"],
-		[
-			"surfaceOpacity",
-			"Surface transparency",
-			"See your desktop, or the background you picked, through the whole window",
-			[15, 100, 1],
+type Field = [keyof Prefs, string, string];
+const sections: Record<string, Record<string, Field[]>> = {
+	Appearance: {
+		Colors: [
+			["theme", "Color theme", "Light, dark, holiday and custom themes"],
+			["accent", "Accent color", "Highlights, selection and cursor"],
 		],
-		[
-			"blur",
-			"Glass & background blur",
-			"Frosts what shows through. For other windows this is on or off; your desktop settings set how strong",
-			[0, 36, 1],
-		],
-		[
-			"opacity",
-			"Overlay opacity",
-			"Command palette, popovers, context menus, and notifications",
-			[55, 100, 1],
-		],
-		[
-			"radius",
-			"Corner roundness",
-			"Adjust rounded edges across buttons, tabs, inputs, and panels",
-			[0, 18, 1],
-		],
-		[
-			"floatingLayout",
-			"Rounded inset panels",
-			"Frame sidebar, editor, and console as soft rounded cards",
-		],
-		[
-			"compactChrome",
-			"Balanced compact layout",
-			"Keep toolbars sleek so code and panels feel spacious yet tidy",
-		],
-		["scale", "UI scale", "Apply the new scale on release", [85, 115, 5]],
-	],
-	Background: [
-		[
-			"bgFit",
-			"Image / GIF fit",
-			"How uploaded images and animated GIFs fill the window",
-			["cover", "contain", "repeat", "center"],
-		],
-		[
-			"bgOpacity",
-			"Background visibility",
-			"Opacity of the wallpaper or animated GIF layer",
-			[5, 100, 1],
-		],
-		[
-			"bgBlur",
-			"Wallpaper blur",
-			"Soften the background image or GIF itself",
-			[0, 30, 1],
-		],
-		[
-			"bgDim",
-			"Background scrim",
-			"Subtle tint over busy wallpapers to keep text legible",
-			[0, 85, 1],
-		],
-		[
-			"holidayFx",
-			"Holiday ambient effects",
-			"Gentle snowfall, sakura petals, autumn leaves, or starlight on holiday themes",
-		],
-		[
-			"holidayIntensity",
-			"Holiday effect density",
-			"Amount of ambient holiday particles",
-			["subtle", "normal", "festive"],
-		],
-		[
-			"autoHoliday",
-			"Auto-detect seasonal holiday",
-			"Apply the matching holiday theme automatically on launch",
-		],
-	],
-	Extensions: [],
-	Editor: [
-		[
-			"font",
-			"Font family",
-			"Bundled Liberation Mono (with true italic comments) or system monospace",
+		Layout: [
 			[
-				"Liberation Mono",
-				"JetBrains Mono",
-				"Fira Code",
-				"Cascadia Code",
-				"Consolas",
-				"Menlo",
-				"monospace",
+				"scale",
+				"UI scale",
+				"Resize the interface when you release the slider.",
+			],
+			["compactChrome", "Compact layout", "Use shorter toolbars and tabs."],
+			[
+				"floatingLayout",
+				"Stronger dividers",
+				"Increase contrast between panels.",
+			],
+			["radius", "Corner radius", "Round the corners of controls and panels."],
+		],
+		"Menus & overlays": [
+			[
+				"opacity",
+				"Overlay opacity",
+				"Adjust menus, pop-ups and notifications.",
+			],
+			[
+				"blur",
+				"Glass blur",
+				"Blur behind menus and supported desktop windows.",
 			],
 		],
-		[
-			"size",
-			"Font size",
-			"Supports exact decimal sizes (default 11.92 px)",
-			[9, 24, 0.01],
+	},
+	Background: {
+		Wallpaper: [
+			[
+				"surfaceOpacity",
+				"Surface opacity",
+				"Lower it to reveal the desktop or wallpaper.",
+			],
+			["bgFit", "Image fit", "Choose how an image or GIF fills the window."],
+			[
+				"bgOpacity",
+				"Wallpaper opacity",
+				"Adjust the visibility of the background.",
+			],
+			[
+				"bgBlur",
+				"Wallpaper blur",
+				"Soften the background without blurring menus.",
+			],
+			["bgDim", "Wallpaper tint", "Tone down a busy background."],
 		],
-		[
-			"lineHeight",
-			"Line height",
-			"Exact line height in pixels (default 18 px)",
-			[12, 36, 1],
+		Seasonal: [
+			[
+				"autoHoliday",
+				"Seasonal themes",
+				"Use a holiday theme at startup during special dates.",
+			],
+			[
+				"holidayFx",
+				"Holiday effects",
+				"Show particles like snow or petals on holiday themes.",
+			],
+			[
+				"holidayIntensity",
+				"Effect density",
+				"Choose how many particles appear.",
+			],
 		],
-		[
-			"italicComments",
-			"Italic comments",
-			"Render -- comments using the italic font face",
+	},
+	"Custom themes": {},
+	General: {
+		Startup: [
+			[
+				"restore",
+				"Restore workspace",
+				"Start on Home with your saved tabs and panel layout ready to resume.",
+			],
+			[
+				"splash",
+				"Loading screen",
+				"Show progress while opening the workspace.",
+			],
+			[
+				"notify",
+				"Notifications",
+				"Show pop-ups for updates. Errors always appear.",
+			],
+			[
+				"launch",
+				"Launch Roblox",
+				"Desktop launches your default Relapse profile via relapse-launcher",
+			],
 		],
-		[
-			"ligatures",
-			"Font ligatures",
-			"Enable programming ligatures when supported by the typeface",
+		"Tabs & panels": [
+			[
+				"tabMotion",
+				"Tab animations",
+				"Adjust the speed and strength of tab switches.",
+			],
+			[
+				"middleClickClose",
+				"Middle-click to close",
+				"Close a tab with the middle mouse button.",
+			],
+			[
+				"doubleClickNewTab",
+				"Double-click for a new tab",
+				"Double-click empty tab bar space to start a draft.",
+			],
+			["sidebar", "Explorer", "Show the file tree and plugins."],
+			["output", "Output panel", "Show the console and problems."],
+			["split", "Split editor", "Open a new draft beside the active file."],
 		],
-		["indent", "Indentation", "Spaces per tab", [1, 8, 1]],
-		["wrap", "Word wrap", "Fit long lines to the editor viewport"],
-		["map", "Minimap", "Show a scrollable code overview on the right"],
-		[
-			"lineNumberMode",
-			"Line numbers",
-			"Standard, relative, or hidden gutter numbers",
-			["on", "relative", "off"],
+	},
+	"Editor profiles": {},
+	Editor: {
+		Typography: [
+			[
+				"font",
+				"Font family",
+				"Liberation Mono and JetBrains Mono are included.",
+			],
+			["size", "Font size", "Drag the slider or enter a value in pixels."],
+			["lineHeight", "Line height", "Set the distance between lines of code."],
+			["italicComments", "Italic comments", "Use italics for comments."],
+			["ligatures", "Font ligatures", "Combine characters in supported fonts."],
 		],
-		["lint", "Linting", "Check Luau syntax and legacy scheduler calls"],
-		[
-			"syntax",
-			"Editor colors",
-			"Syntax highlighting palette",
-			["Relapse", "Monaco"],
+		Typing: [
+			["indent", "Indentation", "Spaces per tab."],
+			["wrap", "Word wrap", "Fit long lines within the editor."],
+			[
+				"autoClose",
+				"Auto-close brackets and quotes",
+				"Insert matching pairs as you type.",
+			],
 		],
-		[
-			"cursorStyle",
-			"Cursor style",
-			"Shape of the editor text caret",
-			["line", "block", "underline", "line-thin"],
+		"Code display": [
+			["syntax", "Editor colors", "Choose the syntax highlighting palette."],
+			[
+				"lineNumberMode",
+				"Line numbers",
+				"Show absolute or relative line numbers.",
+			],
+			["map", "Minimap", "Show a code overview in wide panes."],
+			["bracketColors", "Bracket colors", "Color matching brackets in pairs."],
+			["whitespace", "Whitespace", "Show spaces and tabs."],
+			[
+				"indentGuides",
+				"Indent guides",
+				"Mark indentation levels with vertical lines.",
+			],
+			[
+				"stickyScroll",
+				"Sticky scroll",
+				"Keep enclosing block headers in view.",
+			],
 		],
-		[
-			"cursorBlink",
-			"Cursor animation",
-			"Caret blink transition style",
-			["smooth", "blink", "phase", "expand", "solid"],
+		Cursor: [
+			["cursorStyle", "Cursor style", "Choose the shape of the caret."],
+			["cursorBlink", "Cursor blink", "Choose how the cursor blinks."],
+			[
+				"smoothCaret",
+				"Smooth caret",
+				"Animate cursor movement between positions.",
+			],
 		],
-		[
-			"smoothCaret",
-			"Smooth caret glide",
-			"Animate cursor movement smoothly between columns and lines",
+		Diagnostics: [
+			["lint", "Linting", "Check Luau syntax and legacy scheduler calls."],
+			[
+				"lintDelay",
+				"Lint delay",
+				"Wait after typing before checking the file.",
+			],
 		],
-		[
-			"bracketColors",
-			"Bracket pair colors",
-			"Colorize matching parentheses, braces, and brackets",
+	},
+	"Files & saving": {
+		Saving: [
+			[
+				"autoSave",
+				"Auto-save",
+				"Save changes to existing files. Drafts stay in memory.",
+			],
+			[
+				"trimWhitespace",
+				"Trim trailing whitespace",
+				"Remove spaces and tabs at the end of each line on save.",
+			],
+			[
+				"finalNewline",
+				"Insert final newline",
+				"End the file with a newline on save.",
+			],
+			[
+				"confirmClose",
+				"Confirm closing unsaved tabs",
+				"Ask before discarding changes.",
+			],
+			["confirm", "Confirm clear", "Ask before clearing the editor."],
 		],
-		[
-			"whitespace",
-			"Render whitespace",
-			"Display spaces and tabs in the editor",
-			["none", "selection", "boundary", "all"],
+		History: [
+			["limit", "Recent files", "Choose how many files to keep in history."],
 		],
-		[
-			"indentGuides",
-			"Indent guides",
-			"Show subtle vertical block indentation guides",
+	},
+	Shortcuts: {},
+	Accessibility: {
+		Visibility: [
+			["focus", "Stronger focus indicators", "Emphasize keyboard focus."],
+			[
+				"contrast",
+				"Higher contrast",
+				"Strengthen labels, borders and editor guides.",
+			],
 		],
-		[
-			"stickyScroll",
-			"Sticky scroll",
-			"Pin enclosing function and block headers at the top",
+		"Motion & performance": [
+			[
+				"reduce",
+				"Reduced motion",
+				"Disable transitions, blinking and particles.",
+			],
+			[
+				"animPreset",
+				"UI animations",
+				"Choose a transition style or turn animations off.",
+			],
+			[
+				"perfMode",
+				"Performance mode",
+				"Pause effects, minimap and sticky scroll. Check code less often.",
+			],
 		],
-		[
-			"autoClose",
-			"Auto-close brackets & quotes",
-			"Automatically pair (), [], {}, and quotes while typing",
+	},
+	Plugins: {},
+	Relapse: {
+		Console: [
+			[
+				"redirectOutput",
+				"Redirect script output to Console",
+				"Capture print, warn, info, and runtime errors via relapsegtk.session.v2",
+			],
 		],
-	],
-	Performance: [
-		[
-			"motion",
-			"UI animations",
-			"Page switches, sliding tab markers, and menu transitions",
-		],
-		[
-			"animPreset",
-			"Animation feel",
-			"Timing curve and speed for UI transitions",
-			["smooth", "snappy", "bouncy", "minimal", "off"],
-		],
-		[
-			"perfMode",
-			"Performance mode",
-			"Disables backdrop blur, holiday particles, minimap, and heavy effects for maximum responsiveness on huge scripts",
-		],
-		[
-			"lintDelay",
-			"Lint debounce delay",
-			"Wait time after typing before parsing Luau syntax (ms)",
-			[150, 1500, 50],
-		],
-	],
-	Plugins: [],
-	Workspace: [
-		["limit", "Recent files", "Maximum number of recent entries", [1, 25, 1]],
-		[
-			"autoSave",
-			"Auto-save saved scripts",
-			"Automatically persist edited disk/Starter scripts",
-			["off", "delay", "blur"],
-		],
-		[
-			"trimWhitespace",
-			"Trim trailing whitespace on save",
-			"Strip trailing spaces from lines when saving",
-		],
-		[
-			"finalNewline",
-			"Ensure final newline on save",
-			"Append a trailing newline at end of file if missing",
-		],
-		[
-			"middleClickClose",
-			"Middle-click closes tabs",
-			"Click any tab with the middle mouse button to close it",
-		],
-		[
-			"doubleClickNewTab",
-			"Double-click tab bar for new script",
-			"Double-click empty tab strip space to open a blank draft",
-		],
-		["restore", "Restore workspace layout", "Remember open files and panels"],
-		["sidebar", "Explorer", "Show the left script & plugins sidebar"],
-		["output", "Output panel", "Show the bottom console & problems panel"],
-		["split", "Split editor", "Edit two independent scripts side by side"],
-	],
-	Hotkeys: [],
-	Behavior: [
-		[
-			"start",
-			"Startup page",
-			"First screen shown on launch",
-			["Editor", "Home", "Online"],
-		],
-		["splash", "Startup screen", "Show brief loading progress on launch"],
-		[
-			"confirm",
-			"Confirm clear",
-			"Ask before clearing an editor buffer",
-		],
-		[
-			"confirmClose",
-			"Confirm closing unsaved tabs",
-			"Prompt before discarding modified scripts",
-		],
-		[
-			"notify",
-			"Notifications",
-			"Show brief toast feedback (errors always appear)",
-		],
-		[
-			"launch",
-			"Launch Roblox",
-			"Desktop launches your default Relapse profile via relapse-launcher",
-			["Desktop", "Browser"],
-		],
-	],
-	Relapse: [
-		[
-			"redirectOutput",
-			"Redirect script output to Console",
-			"Capture print, warn, info, and runtime errors via relapsegtk.session.v2",
-		],
-	],
-	Accessibility: [
-		["reduce", "Reduced motion", "Disable transitions, page animations, and particles"],
-		["focus", "Focus indicators", "Emphasize keyboard-focused controls"],
-		["contrast", "Higher contrast", "Brighten secondary labels and borders"],
-	],
+	},
 };
+
+const navGroups: Record<string, string> = {
+	Appearance: "Personalize",
+	General: "Workspace",
+	Accessibility: "System",
+};
+const choiceLabels: Record<string, string> = {
+	delay: "After 1 second",
+	blur: "On focus change",
+	"line-thin": "Thin line",
+	monospace: "System monospace",
+	on: "On",
+};
+function optionLabel(value: string) {
+	return choiceLabels[value] ?? value[0].toUpperCase() + value.slice(1);
+}
 
 const sectionIcons: Record<string, typeof Palette> = {
 	Appearance: Palette,
 	Background: Image,
-	Extensions: Sparkles,
+	"Custom themes": Sparkles,
+	"Editor profiles": BookMarked,
 	Editor: CodeXml,
-	Performance: Gauge,
 	Plugins: Puzzle,
-	Workspace: Folder,
-	Hotkeys: Keyboard,
-	Behavior: SlidersHorizontal,
+	"Files & saving": Folder,
+	Shortcuts: Keyboard,
+	General: SlidersHorizontal,
 	Relapse: Terminal,
 	Accessibility,
 };
@@ -395,11 +380,13 @@ const pluginMeta: [keyof PluginMap, string, string][] = [
 
 function SettingSlider({
 	id,
+	disabled,
 	value,
 	range,
 	update,
 }: {
 	id: string;
+	disabled: boolean;
 	value: number;
 	range: [number, number, number];
 	update: (n: number) => void;
@@ -409,6 +396,7 @@ function SettingSlider({
 	const scale = id === "scale";
 	const decimal = id === "size";
 	const displayed = preview ?? value;
+	const [draft, setDraft] = useState<string | null>(null);
 
 	function valueAt(e: PointerEvent<HTMLInputElement>) {
 		const input = e.currentTarget;
@@ -432,15 +420,19 @@ function SettingSlider({
 	}
 
 	const unit =
-		scale || id === "opacity" || id === "surfaceOpacity" || id === "bgOpacity" || id === "bgDim"
+		scale ||
+		id === "opacity" ||
+		id === "surfaceOpacity" ||
+		id === "bgOpacity" ||
+		id === "bgDim"
 			? "%"
 			: id === "lintDelay"
 				? " ms"
 				: id === "blur" ||
-					  id === "bgBlur" ||
-					  id === "size" ||
-					  id === "lineHeight" ||
-					  id === "radius"
+						id === "bgBlur" ||
+						id === "size" ||
+						id === "lineHeight" ||
+						id === "radius"
 					? " px"
 					: "";
 
@@ -458,6 +450,7 @@ function SettingSlider({
 							key={String(lbl)}
 							type="button"
 							className={value === v ? "selected" : ""}
+							aria-pressed={value === v}
 							onClick={() => update(Number(v))}
 						>
 							{lbl}
@@ -470,7 +463,8 @@ function SettingSlider({
 				type="range"
 				min={range[0]}
 				max={range[1]}
-				step={decimal ? 0.04 : range[2]}
+				step={range[2]}
+				disabled={disabled}
 				value={displayed}
 				style={
 					{
@@ -514,23 +508,30 @@ function SettingSlider({
 					<input
 						type="number"
 						className="numInput"
+						aria-label="Exact font size in pixels"
 						min={range[0]}
 						max={range[1]}
 						step="0.01"
-						value={displayed}
-						onChange={(e) => {
-							const n = Number(e.target.value);
+						value={draft ?? displayed}
+						onChange={(e) => setDraft(e.currentTarget.value)}
+						onBlur={(e) => {
+							const n = e.currentTarget.valueAsNumber;
 							if (Number.isFinite(n) && n >= range[0] && n <= range[1])
 								update(n);
+							setDraft(null);
+						}}
+						onKeyDown={(e) => {
+							if (e.key === "Enter") e.currentTarget.blur();
+							if (e.key === "Escape") setDraft(null);
 						}}
 					/>
 					<button
 						type="button"
 						className="miniReset"
-						title="Reset to 11.92 px"
-						onClick={() => update(11.92)}
+						title={`Reset to ${defaults.size} px`}
+						onClick={() => update(defaults.size)}
 					>
-						11.92
+						<RotateCcw />
 					</button>
 				</div>
 			) : (
@@ -543,8 +544,253 @@ function SettingSlider({
 	);
 }
 
+function inactiveReason(key: keyof Prefs, p: Prefs) {
+	if (
+		p.perfMode &&
+		[
+			"blur",
+			"bgBlur",
+			"animPreset",
+			"tabMotion",
+			"holidayFx",
+			"holidayIntensity",
+			"smoothCaret",
+			"map",
+			"stickyScroll",
+		].includes(key)
+	)
+		return "Paused by performance mode.";
+	if (
+		p.reduce &&
+		[
+			"animPreset",
+			"tabMotion",
+			"holidayFx",
+			"holidayIntensity",
+			"smoothCaret",
+			"cursorBlink",
+		].includes(key)
+	)
+		return "Paused by reduced motion.";
+	if (
+		!p.motion &&
+		["holidayFx", "holidayIntensity", "smoothCaret", "tabMotion"].includes(key)
+	)
+		return "Turn on UI animations in Accessibility first.";
+	if (!p.holidayFx && key === "holidayIntensity")
+		return "Turn on holiday effects first.";
+	if (!p.lint && key === "lintDelay") return "Turn on linting first.";
+	if (key === "bgFit" && p.bgMode !== "image")
+		return "Choose Image / GIF in Background first.";
+	if (
+		["bgBlur", "bgOpacity", "bgDim"].includes(key) &&
+		["none", "desktop"].includes(p.bgMode)
+	)
+		return "Choose a wallpaper in Background first.";
+	return "";
+}
+
+type SettingProps = { p: Prefs; set: (patch: Partial<Prefs>) => void };
+
+const tabDescriptions: Record<string, string> = {
+	off: "Switch instantly without movement.",
+	subtle: "Move the tab indicator quickly with a light fade.",
+	smooth: "Glide between tabs with a soft sweep of color.",
+	expressive: "Use a longer slide and a more visible sweep of color.",
+};
+
+function SettingRow({ field, p, set }: SettingProps & { field: Field }) {
+	const [key, title, desc] = field;
+	const v = p[key];
+	const range = ranges[key];
+	const reason = inactiveReason(key, p);
+	if (key === "tabMotion") {
+		return (
+			<div className="option tabMotionOption">
+				<div>
+					<span id="tabMotionLabel">{title}</span>
+					<small id="tabMotionHint">
+						{reason || tabDescriptions[p.tabMotion] || desc}
+					</small>
+				</div>
+				<fieldset
+					aria-labelledby="tabMotionLabel"
+					aria-describedby="tabMotionHint"
+					className="tabMotionPicker"
+					disabled={!!reason}
+				>
+					{choices.tabMotion?.map((level) => (
+						<label
+							key={level}
+							className={p.tabMotion === level ? "selected" : ""}
+						>
+							<input
+								className="srOnly"
+								type="radio"
+								name="tabMotion"
+								checked={p.tabMotion === level}
+								onChange={() => set({ tabMotion: level })}
+							/>
+							{optionLabel(level)}
+						</label>
+					))}
+					<Glider
+						className="motionSample"
+						target=".selected"
+						watch={p.tabMotion}
+					/>
+				</fieldset>
+			</div>
+		);
+	}
+	const update = (value: string | number | boolean) => {
+		const patch: Partial<Prefs> = { [key]: value };
+		if (key === "lineNumberMode") patch.numbers = value !== "off";
+		if (key === "animPreset") patch.motion = value !== "off";
+		if (key === "surfaceOpacity")
+			Object.assign(patch, transparency(p, Number(value)));
+		set(patch);
+	};
+	return (
+		<div className="option">
+			<div>
+				<label htmlFor={key}>{title}</label>
+				<small>
+					{reason ||
+						(key === "lintDelay" && p.perfMode
+							? "Performance mode waits at least 700 ms."
+							: desc)}
+				</small>
+			</div>
+			{typeof v === "boolean" ? (
+				<input
+					id={key}
+					type="checkbox"
+					disabled={!!reason}
+					checked={v}
+					onChange={() => update(!v)}
+				/>
+			) : typeof v === "number" && range ? (
+				<SettingSlider
+					id={key}
+					disabled={!!reason}
+					value={v}
+					range={range}
+					update={update}
+				/>
+			) : (
+				<select
+					id={key}
+					value={String(v)}
+					disabled={!!reason}
+					onChange={(e) => update(e.target.value)}
+				>
+					{choices[key]?.map((o) => (
+						<option key={o} value={o}>
+							{optionLabel(o)}
+						</option>
+					))}
+				</select>
+			)}
+		</div>
+	);
+}
+
+function SettingsBackup({
+	p,
+	set,
+	notify,
+}: SettingProps & { notify: (msg: string, kind?: string) => void }) {
+	const [draft, edit] = useState<string | null>(null);
+	const [error, fail] = useState("");
+	async function exportSettings() {
+		try {
+			await io.copy(JSON.stringify(p, null, 2));
+			notify("All settings copied as JSON", "Success");
+		} catch (e) {
+			notify(String(e).replace(/^Error: /, ""), "Error");
+		}
+	}
+	function apply() {
+		try {
+			set(importPrefs(draft ?? "", p));
+			edit(null);
+			fail("");
+			notify("Settings imported", "Success");
+		} catch (e) {
+			fail(
+				e instanceof SyntaxError
+					? "Check the JSON syntax and try again."
+					: String(e).replace(/^Error: /, ""),
+			);
+		}
+	}
+	return (
+		<>
+			<div className="option">
+				<div>
+					Settings backup
+					<small>Copy preferences, themes and shortcuts as JSON.</small>
+				</div>
+				<button type="button" onClick={exportSettings}>
+					<Copy /> Copy JSON
+				</button>
+				<button
+					type="button"
+					aria-expanded={draft !== null}
+					onClick={() => {
+						edit(draft === null ? "" : null);
+						fail("");
+					}}
+				>
+					<Upload /> Import JSON
+				</button>
+			</div>
+			{draft !== null && (
+				<div className="extCard">
+					<label htmlFor="settings-json">
+						Paste a backup. Values in it replace your current choices, including
+						any theme list.
+					</label>
+					<textarea
+						className="jsonBox"
+						id="settings-json"
+						rows={5}
+						value={draft}
+						onChange={(e) => {
+							edit(e.target.value);
+							fail("");
+						}}
+					/>
+					{error && (
+						<div className="error" role="alert">
+							{error}
+						</div>
+					)}
+					<div className="row">
+						<button type="button" onClick={() => edit(null)}>
+							Cancel
+						</button>
+						<button
+							className="primary"
+							type="button"
+							disabled={!draft.trim()}
+							onClick={apply}
+						>
+							Apply settings
+						</button>
+					</div>
+				</div>
+			)}
+		</>
+	);
+}
+
 export const Settings = memo(function Settings({
 	p,
+	initialSection,
+	backLabel,
+	saveStatus,
 	set,
 	folder,
 	pick,
@@ -556,6 +802,9 @@ export const Settings = memo(function Settings({
 	onOpenRelapseDir,
 }: {
 	p: Prefs;
+	saveStatus: string;
+	initialSection?: string;
+	backLabel: string;
 	set: (patch: Partial<Prefs>) => void;
 	folder: string;
 	pick: () => void;
@@ -566,7 +815,7 @@ export const Settings = memo(function Settings({
 	notify: (msg: string, kind?: string) => void;
 	onOpenRelapseDir?: (kind: "workspace" | "autoexec") => void;
 }) {
-	const [section, select] = useState("Appearance"),
+	const [section, select] = useState(initialSection ?? "Appearance"),
 		[query, search] = useState(""),
 		[capture, record] = useState(""),
 		[error, fail] = useState("");
@@ -577,10 +826,7 @@ export const Settings = memo(function Settings({
 
 	useEffect(() => {
 		if (!io.native) return;
-		Promise.all([
-			io.relapseConfigGet(p.launcherPath),
-			io.relapseProfilesList(),
-		])
+		Promise.all([io.relapseConfigGet(p.launcherPath), io.relapseProfilesList()])
 			.then(([cfg, profs]) => {
 				setRelapseCfg(cfg);
 				setRelapseProfiles(profs);
@@ -598,102 +844,169 @@ export const Settings = memo(function Settings({
 		}
 	}
 
-	const matches = (s: string) =>
-		s.toLowerCase().includes(query.trim().toLowerCase());
-
-	async function exportSettings() {
-		try {
-			await io.copy(JSON.stringify(p, null, 2));
-			notify("All settings copied as JSON", "Success");
-		} catch (e) {
-			notify(String(e).replace(/^Error: /, ""), "Error");
-		}
+	const searchRef = useRef<HTMLInputElement>(null);
+	useEffect(() => {
+		searchRef.current?.focus();
+	}, []);
+	const scrolling = useRef<HTMLDivElement>(null);
+	const filter = query.trim().toLowerCase();
+	const words = filter.split(/\s+/);
+	const matches = (text: string) =>
+		words.every((word) => text.toLowerCase().includes(word));
+	function changeQuery(value: string) {
+		search(value);
+		scrolling.current?.scrollTo(0, 0);
 	}
-
-	function importSettings() {
-		const raw = window.prompt("Paste exported Relapse settings JSON:");
-		if (!raw?.trim()) return;
-		try {
-			const parsed = JSON.parse(raw);
-			const next = migratePrefs(parsed, p.launch);
-			set(next);
-			notify("Settings imported successfully", "Success");
-		} catch {
-			notify("Invalid settings JSON.", "Error");
-		}
+	function clearSearch() {
+		changeQuery("");
+		searchRef.current?.focus();
 	}
+	const seasonal = themeFor(seasonalThemeId());
 
 	return (
 		<div className="settings sheet row">
-			<aside>
+			<aside aria-label="Settings categories">
 				<h2>Settings</h2>
 
-				<label className="input">
+				<div className="input">
 					<Search />
 					<input
+						ref={searchRef}
+						aria-label="Search settings"
 						placeholder="Search settings…"
 						value={query}
-						onChange={(e) => {
-							search(e.target.value);
-							e.target
-								.closest(".settings")
-								?.querySelector(".scroll")
-								?.scrollTo(0, 0);
+						onChange={(e) => changeQuery(e.target.value)}
+						onKeyDown={(e) => {
+							if (e.key === "Escape") query ? clearSearch() : back();
 						}}
 					/>
-				</label>
+					{query && (
+						<button
+							type="button"
+							onClick={clearSearch}
+							aria-label="Clear settings search"
+						>
+							<X />
+						</button>
+					)}
+				</div>
 				{Object.keys(sections).map((s) => {
 					const Icon = sectionIcons[s] || SlidersHorizontal;
 					return (
-						<button
-							type="button"
-							key={s}
-							className={section === s && !query ? "selected" : ""}
-							onClick={() => {
-								select(s);
-								search("");
-							}}
-						>
-							<Icon />
-							{s}
-						</button>
+						<Fragment key={s}>
+							{navGroups[s] && <h3>{navGroups[s]}</h3>}
+							<button
+								type="button"
+								aria-current={section === s && !filter ? "page" : undefined}
+								className={section === s && !filter ? "selected" : ""}
+								onClick={() => {
+									select(s);
+									changeQuery("");
+								}}
+							>
+								<Icon />
+								{s}
+							</button>
+						</Fragment>
 					);
 				})}
 				<div className="grow" />
 				<button type="button" onClick={back}>
-					<ArrowLeft /> Back to editor
-				</button>
-				<button type="button" onClick={restore}>
-					<RotateCcw />
-					Restore defaults
+					<ArrowLeft /> {backLabel} <kbd>Esc</kbd>
 				</button>
 			</aside>
-			<div className="grow scroll" key={section}>
+			<div ref={scrolling} className="grow scroll" key={section}>
 				<div className="options">
+					<div className="sectionHead row">
+						<h2 className="grow">{filter ? "Search results" : section}</h2>
+						{section !== "Custom themes" && (
+							<small role="status">{saveStatus}</small>
+						)}
+					</div>
 					{Object.entries(sections)
-						.filter(([s]) => query || s === section)
+						.filter(([s]) => filter || s === section)
 						.map(([s, fields]) => {
-							const rows = fields.filter((f) => matches(s + " " + f.join(" ")));
-							const keys =
-								s === "Hotkeys"
-									? Object.keys(p.keys).filter((k) =>
-											matches(s + " " + (labels[k] || k) + " " + p.keys[k]),
+							const themeHits =
+								s === "Appearance" && filter
+									? allThemes(p.customThemes).filter((t) =>
+											matches(`theme ${t.name} ${t.category}`),
 										)
 									: [];
-							const workspace =
-								s === "Workspace" &&
-								matches("Workspace Default script folder Recent files Export Import");
+							const groups = Object.entries(fields)
+								.map(([group, fields]) => ({
+									group,
+									rows: fields.filter(([key, title, desc]) => {
+										if (
+											!filter &&
+											key.startsWith("bg") &&
+											inactiveReason(key, p) &&
+											(key === "bgFit" ||
+												["none", "desktop"].includes(p.bgMode))
+										)
+											return false;
+										if (key === "theme" && themeHits.length) return true;
+										return matches(
+											[
+												s,
+												group,
+												key,
+												title,
+												desc,
+												choices[key]?.map(optionLabel).join(" "),
+												key === "surfaceOpacity" ? "transparency" : "",
+											].join(" "),
+										);
+									}),
+								}))
+								.filter((g) => g.rows.length);
+							const keys =
+								s === "Shortcuts"
+									? Object.keys(p.keys).filter((k) =>
+											matches(
+												"Keyboard shortcuts hotkeys " +
+													(labels[k] || k) +
+													" " +
+													p.keys[k],
+											),
+										)
+									: [];
+							const showFolder =
+								s === "Files & saving" &&
+								matches(
+									"Files & saving workspace default script folder choose folder starter",
+								);
+							const showProfiles = s === "Editor profiles" && matches("Editor profiles save current settings snapshot apply update layout");
+							const showHistory =
+								s === "Files & saving" &&
+								matches("Files & saving recent history clear history");
+							const backup =
+								s === "General" &&
+								matches(
+									"General settings backup export import copy JSON preferences",
+								);
+							const showReset =
+								s === "General" &&
+								matches("General settings reset restore defaults");
 							const showBgPicker =
 								s === "Background" &&
-								matches("Background Wallpaper Image GIF Holiday Preset");
+								matches(
+									"Background mode Wallpaper Image GIF Holiday Preset solid desktop upload url",
+								);
+							const showSeasonal =
+								s === "Background" &&
+								seasonal.holiday &&
+								matches(`Background apply seasonal theme ${seasonal.name}`);
 							const showExt =
-								s === "Extensions" &&
-								matches("Extensions Custom Theme JSON Import Export");
-							const showPlugins =
-								s === "Plugins" &&
-								matches("Plugins Git GitHub Online Tools Formatter Showcase Autoexecute");
-							const showProfile =
-								s === "Behavior" && matches("Behavior Roblox username profile");
+								s === "Custom themes" &&
+								matches(
+									"Extensions create custom themes JSON import export VS Code",
+								);
+							const plugins =
+								s === "Plugins"
+									? pluginMeta.filter((row) =>
+											matches("Plugins " + row.join(" ")),
+										)
+									: [];
 							const showRelapse =
 								s === "Relapse" &&
 								matches(
@@ -701,214 +1014,173 @@ export const Settings = memo(function Settings({
 								);
 
 							if (
-								!rows.length &&
+								!groups.length &&
+								!showProfiles &&
 								!keys.length &&
-								!workspace &&
+								!showFolder &&
+								!showHistory &&
+								!backup &&
+								!showReset &&
+								!showSeasonal &&
 								!showBgPicker &&
 								!showExt &&
-								!showPlugins &&
-								!showProfile &&
+								!plugins.length &&
 								!showRelapse
 							)
 								return null;
 
 							return (
 								<section key={s}>
-									<div className="sectionHead row">
-										<h2>
-											{s === "Extensions"
-												? "Theme Extensions"
-												: s === "Background"
-													? "Background & Holidays"
-													: s === "Performance"
-														? "Animations & Performance"
-														: s}
-										</h2>
-										<div className="grow" />
-										<small>Saved automatically</small>
-									</div>
+									{filter && <h3 className="groupTitle">{s}</h3>}
+									{showProfiles && <Profiles p={p} set={set} notify={notify} />}
 
 									{showBgPicker && (
-										<>
-											<WallpaperPicker p={p} set={set} notify={notify} />
-											<div className="option">
-												<div>
-													Apply today&apos;s seasonal holiday theme
-													<small>
-														Quickly switch to the theme matching the current
-														time of year
-													</small>
-												</div>
-												<button
-													type="button"
-													onClick={() => {
-														const id = seasonalThemeId();
-														set({
-															theme: id,
-															holidayFx: true,
-															bgMode: "holiday",
-															surfaceOpacity: Math.min(p.surfaceOpacity, 86),
-														});
-														notify(`Applied seasonal theme (${id})`, "Success");
-													}}
-												>
-													<Sparkles />
-													Apply Seasonal
-												</button>
-											</div>
-										</>
+										<WallpaperPicker p={p} set={set} notify={notify} />
 									)}
 
 									{showExt && (
 										<ThemeExtensionsPanel p={p} set={set} notify={notify} />
 									)}
 
-									{showPlugins &&
-										pluginMeta.map(([key, title, desc]) => (
-											<label
-												htmlFor={"plugin-" + key}
-												className="option"
-												key={key}
-											>
-												<div>
-													{title}
-													<small>{desc}</small>
-												</div>
-												<input
-													id={"plugin-" + key}
-													type="checkbox"
-													checked={p.plugins[key]}
-													onChange={() =>
-														set({
-															plugins: {
-																...p.plugins,
-																[key]: !p.plugins[key],
-															},
-														})
-													}
-												/>
-											</label>
-										))}
-
-									{workspace && (
-										<>
-											<div className="option">
-												<div>
-													Default script folder<small>{folder}</small>
-												</div>
-												<button type="button" onClick={pick}>
-													Choose folder
-												</button>
-												<button type="button" onClick={reset}>
-													Starter
-												</button>
+									{plugins.map(([key, title, desc]) => (
+										<label
+											htmlFor={"plugin-" + key}
+											className="option"
+											key={key}
+										>
+											<div>
+												{title}
+												<small>{desc}</small>
 											</div>
-											<div className="option">
-												<div>
-													Recent history
-													<small>Clear the recent script list</small>
-												</div>
-												<button type="button" onClick={clear}>
-													Clear history
-												</button>
-											</div>
-											<div className="option">
-												<div>
-													Settings backup
-													<small>
-														Export or import all preferences, themes, and
-														hotkeys as JSON
-													</small>
-												</div>
-												<button type="button" onClick={exportSettings}>
-													<Download />
-													Export JSON
-												</button>
-												<button type="button" onClick={importSettings}>
-													<Upload />
-													Import JSON
-												</button>
-											</div>
-										</>
-									)}
+											<input
+												id={"plugin-" + key}
+												type="checkbox"
+												checked={p.plugins[key]}
+												onChange={() =>
+													set({
+														plugins: {
+															...p.plugins,
+															[key]: !p.plugins[key],
+														},
+													})
+												}
+											/>
+										</label>
+									))}
 
-									{rows.map(([key, title, desc, range]) => {
-										if (key === "theme")
-											return (
-												<ThemePicker
-													key={key}
-													p={p}
-													set={set}
-													notify={notify}
-												/>
-											);
-										if (key === "accent")
-											return <AccentPicker key={key} p={p} set={set} />;
-										const v = p[key];
-										const update = (value: string | number | boolean) => {
-											const patch: Partial<Prefs> = { [key]: value };
-											if (key === "lineNumberMode") {
-												patch.numbers = value !== "off";
-											}
-											if (key === "surfaceOpacity") {
-												Object.assign(patch, transparency(p, Number(value)));
-											}
-											set(patch);
-										};
-										return (
-											<label htmlFor={key} className="option" key={key}>
-												<div>
-													{title}
-													<small>{desc}</small>
-												</div>
-												{typeof v === "boolean" ? (
-													<input
-														id={key}
-														type="checkbox"
-														checked={v}
-														onChange={() => update(!v)}
-													/>
-												) : typeof v === "number" &&
-													range &&
-													typeof range[0] === "number" ? (
-													<SettingSlider
-														id={key}
-														value={v}
-														range={range as [number, number, number]}
-														update={update}
-													/>
-												) : (
-													<select
-														id={key}
-														value={String(v)}
-														onChange={(e) => update(e.target.value)}
-													>
-														{range?.map((o) => (
-															<option key={o} value={o}>
-																{o}
-															</option>
-														))}
-													</select>
-												)}
-											</label>
-										);
-									})}
-
-									{showProfile && (
+									{showFolder && (
 										<div className="option">
 											<div>
-												Roblox profile username
+												Default script folder<small>{folder}</small>
+											</div>
+											<button type="button" onClick={pick}>
+												Choose folder
+											</button>
+											<button type="button" onClick={reset}>
+												Starter
+											</button>
+										</div>
+									)}
+									{!filter && s === "Editor" && (
+										<div
+											className="fontSample"
+											style={{
+												fontFamily:
+													p.font === "monospace"
+														? "monospace"
+														: `"${p.font}", monospace`,
+												fontSize: p.size,
+												lineHeight: p.lineHeight + "px",
+											}}
+										>
+											<div
+												style={{
+													fontStyle: p.italicComments ? "italic" : "normal",
+												}}
+											>
+												-- Editor preview
+											</div>
+											<span>local</span> greeting = <b>"Hello, world!"</b>
+										</div>
+									)}
+									{groups.map(({ group, rows }) => (
+										<Fragment key={group}>
+											{!filter && group !== "Colors" && (
+												<h3 className="groupTitle">{group}</h3>
+											)}
+											{rows.map((field) => {
+												const key = field[0];
+												if (key === "theme")
+													return (
+														<ThemePicker
+															key={key}
+															p={p}
+															set={set}
+															results={
+																themeHits.length &&
+																themeHits.length <
+																	allThemes(p.customThemes).length
+																	? themeHits
+																	: undefined
+															}
+														/>
+													);
+												if (key === "accent")
+													return <AccentPicker key={key} p={p} set={set} />;
+												return (
+													<SettingRow key={key} field={field} p={p} set={set} />
+												);
+											})}
+										</Fragment>
+									))}
+									{showSeasonal && (
+										<div className="option">
+											<div>
+												Today’s seasonal theme
+												<small>Apply {seasonal.name} and its wallpaper.</small>
+											</div>
+											<button
+												type="button"
+												onClick={() =>
+													set({
+														theme: seasonal.id,
+														accent: seasonal.accent,
+														bgMode: "holiday",
+														surfaceOpacity: Math.min(p.surfaceOpacity, 86),
+													})
+												}
+											>
+												<Sparkles /> Apply theme
+											</button>
+										</div>
+									)}
+									{showHistory && (
+										<div className="option">
+											<div>
+												Recent history
+												<small>Clear the recent script list</small>
+											</div>
+											<button type="button" onClick={clear}>
+												Clear history
+											</button>
+										</div>
+									)}
+									{backup && !filter && (
+										<h3 className="groupTitle">Backup &amp; reset</h3>
+									)}
+									{backup && <SettingsBackup p={p} set={set} notify={notify} />}
+									{showReset && (
+										<div className="option">
+											<div>
+												Restore defaults
 												<small>
-													Fallback public username for avatar lookup
+													Reset preferences, shortcuts and the folder. Keep
+													custom themes.
 												</small>
 											</div>
-											<label className="input profileInput">
-												<input
-													value={p.robloxUser}
-													onChange={(e) => set({ robloxUser: e.target.value })}
-													placeholder="piercedmyheart4z"
-												/>
-											</label>
+											<button type="button" onClick={restore}>
+												<RotateCcw /> Restore defaults
+											</button>
 										</div>
 									)}
 
@@ -1015,54 +1287,49 @@ export const Settings = memo(function Settings({
 											<p>
 												Click a binding and press a combination. Esc cancels.
 											</p>
-											{error && (
-												<p className="error" role="alert">
-													{error}
-												</p>
-											)}
 											{keys.map((k) => (
-												<div className="option" key={k}>
-													{labels[k] || k}
-													<div className="grow" />
+												<div className="option shortcutRow" key={k}>
+													<div>
+														{labels[k] || k}
+														{error && capture === k && (
+															<small className="error" role="alert">
+																{error}
+															</small>
+														)}
+													</div>
 													<button
 														type="button"
+														aria-label={`${labels[k] || k}: ${capture === k ? "Press keys" : p.keys[k]}`}
 														data-capture={capture === k}
-														onClick={() => {
+														onClick={(e) => {
+															e.currentTarget.focus();
 															record(k);
 															fail("");
 														}}
 														onBlur={() => record("")}
 														onKeyDown={(e) => {
-															if (capture !== k) return;
+															if (
+																capture !== k ||
+																e.nativeEvent.isComposing ||
+																e.repeat ||
+																e.getModifierState("AltGraph")
+															)
+																return;
+															if (e.key === "Tab") return record("");
 															e.preventDefault();
 															e.stopPropagation();
 															if (e.key === "Escape") return record("");
 															const key = combo(e.nativeEvent);
 															if (!key) return;
-															if (!e.ctrlKey && !e.metaKey && !e.altKey)
-																return fail("Include Ctrl, Command or Alt.");
-															const conflict = Object.keys(p.keys).find(
-																(other) => other !== k && p.keys[other] === key,
+															const issue = shortcutError(
+																p.keys,
+																k,
+																key,
+																labels,
 															);
-															if (conflict)
-																return fail(
-																	"Already used by " +
-																		(labels[conflict] || conflict),
-																);
-															if (
-																[
-																	"Ctrl+C",
-																	"Ctrl+V",
-																	"Ctrl+X",
-																	"Ctrl+A",
-																	"Ctrl+F",
-																	"Ctrl+H",
-																	"Ctrl+Z",
-																	"Ctrl+Y",
-																].includes(key)
-															)
-																return fail("Reserved editor shortcut");
+															if (issue) return fail(issue);
 															set({ keys: { ...p.keys, [k]: key } });
+															if (filter) searchRef.current?.focus();
 															record("");
 															fail("");
 														}}
@@ -1085,7 +1352,13 @@ export const Settings = memo(function Settings({
 								</section>
 							);
 						})}
-					<p className="noresults">No matching settings</p>
+					<div className="noresults" role="status">
+						<Search />
+						<strong>No matching settings</strong>
+						<button type="button" onClick={clearSearch}>
+							Clear search
+						</button>
+					</div>
 				</div>
 			</div>
 		</div>

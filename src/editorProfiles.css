@@ -1,0 +1,71 @@
+.editorProfiles {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 8px;
+	padding-top: 8px;
+	overflow-wrap: anywhere;
+}
+
+.editorProfiles p,
+.editorProfiles small {
+	margin: 0;
+	font-size: 11.5px;
+	line-height: 1.45;
+}
+
+.editorProfiles p,
+.editorProfiles small:not(.error) {
+	color: var(--muted);
+}
+
+.editorProfiles small:empty {
+	display: none;
+}
+
+.editorProfiles .row,
+.editorProfiles .option {
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.editorProfiles .profileCreate .input,
+.editorProfiles .profileError small,
+.editorProfiles .option > div:first-child {
+	flex: 1 1 150px;
+	min-width: 0;
+}
+
+.editorProfiles .profileCreate .primary {
+	color: var(--ink);
+	background: var(--tint);
+	border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+.editorProfiles ul {
+	margin: 4px 0 0;
+	padding: 0;
+	border-top: 1px solid var(--edge);
+}
+
+.editorProfiles .option {
+	min-height: 44px;
+	padding-block: 7px;
+}
+
+.editorProfiles .profileActions {
+	gap: 6px;
+}
+
+.editorProfiles .profileDelete {
+	padding: 0 7px;
+}
+
+.editorProfiles .profileDelete:not([aria-disabled="true"]):hover {
+	color: var(--red);
+	border-color: currentColor;
+}
+
+.editorProfiles button[aria-disabled="true"] {
+	cursor: default;
+	opacity: 0.55;
+}

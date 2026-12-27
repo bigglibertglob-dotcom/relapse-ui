@@ -1,10 +1,5 @@
 export type HolidayKind =
-	| "none"
-	| "winter"
-	| "halloween"
-	| "sakura"
-	| "autumn"
-	| "newyear";
+	"none" | "winter" | "halloween" | "sakura" | "autumn" | "newyear";
 
 export type ThemeDef = {
 	id: string;
@@ -40,7 +35,7 @@ export const themes: ThemeDef[] = [
 		panel: "#ffffff",
 		edge: "#e5e7ee",
 		hover: "#edf0f5",
-		muted: "#6e7787",
+		muted: "#606b7d",
 		fg: "#252b37",
 		bright: "#0f1420",
 		tokens: [
@@ -49,7 +44,7 @@ export const themes: ThemeDef[] = [
 			"93540c",
 			"0d7468",
 			"6d3ec2",
-			"8a94a6",
+			"66738a",
 			"232936",
 		],
 	},
@@ -1026,14 +1021,56 @@ export function hexWithAlpha(hex: string, percent: number): string {
 	return "#" + full + a;
 }
 
+/** Preserve the chosen swatch; adjust only the foreground ink on low-contrast themes. */
+export function accentInk(theme: ThemeDef, accent: string) {
+	const rgb = (hex: string) =>
+		[1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+	function luminance(channels: number[]) {
+		const [r, g, b] = channels.map((value) => {
+			const s = value / 255;
+			return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+		});
+		return r * 0.2126 + g * 0.7152 + b * 0.0722;
+	}
+	const backgrounds = [theme.bg, theme.bar, theme.panel].map((hex) =>
+		luminance(rgb(hex)),
+	);
+	const color = rgb(accent);
+	const end = backgrounds[0] > 0.179 ? 0 : 255;
+	for (let step = 0; step <= 20; step++) {
+		const ink = color.map((c) => Math.round(c + ((end - c) * step) / 20));
+		const l = luminance(ink);
+		if (
+			backgrounds.every(
+				(bg) => (Math.max(l, bg) + 0.05) / (Math.min(l, bg) + 0.05) >= 4.5,
+			)
+		)
+			return step === 0
+				? accent
+				: "#" + ink.map((c) => c.toString(16).padStart(2, "0")).join("");
+	}
+	return theme.fg;
+}
+
 export function parseThemeExtension(raw: string): ThemeDef {
 	const obj = JSON.parse(raw);
-	if (!obj || typeof obj !== "object") throw Error("Invalid theme JSON.");
+	if (
+		!obj ||
+		typeof obj !== "object" ||
+		Array.isArray(obj) ||
+		!(obj.colors || obj.bg || obj.tokens || obj.accent)
+	)
+		throw Error("Expected a Relapse or VS Code theme with colors.");
 	const c = (obj.colors || {}) as Record<string, string>;
-	const pickHex = (val: unknown, fallback: string) =>
-		typeof val === "string" && /^#[0-9a-fA-F]{3,8}$/.test(val.trim())
-			? val.trim().slice(0, 7)
+	const pickHex = (val: unknown, fallback: string) => {
+		if (typeof val !== "string") return fallback;
+		const color = val.trim();
+		if (/^#[a-f\d]{3,4}$/i.test(color))
+			return "#" + [...color.slice(1, 4)].map((ch) => ch + ch).join("");
+		return /^#[a-f\d]{6}([a-f\d]{2})?$/i.test(color)
+			? color.slice(0, 7)
 			: fallback;
+	};
 	const strip = (val: unknown, fallback: string) =>
 		typeof val === "string" && /^#?[0-9a-fA-F]{6}$/.test(val.trim())
 			? val.trim().replace("#", "")
@@ -1047,10 +1084,16 @@ export function parseThemeExtension(raw: string): ThemeDef {
 		typeof obj.name === "string" && obj.name.trim()
 			? obj.name.trim().slice(0, 32)
 			: "Custom Theme";
-	const id =
+	const requestedId =
 		typeof obj.id === "string" && obj.id.trim()
 			? obj.id.trim().replace(/[^a-zA-Z0-9_-]/g, "") || "Custom_" + Date.now()
-			: "Custom_" + name.replace(/[^a-zA-Z0-9]/g, "") + "_" + (Date.now() % 999);
+			: "Custom_" +
+				name.replace(/[^a-zA-Z0-9]/g, "") +
+				"_" +
+				(Date.now() % 999);
+	const id = themes.some((t) => t.id === requestedId)
+		? `Custom_${requestedId}`
+		: requestedId;
 	const rawTokens = Array.isArray(obj.tokens) ? obj.tokens : [];
 	const tokens: ThemeDef["tokens"] = [
 		strip(rawTokens[0], base.tokens[0]),
@@ -1066,10 +1109,16 @@ export function parseThemeExtension(raw: string): ThemeDef {
 		name,
 		category: "custom",
 		light,
-		holiday:
-			typeof obj.holiday === "string"
-				? (obj.holiday as HolidayKind)
-				: undefined,
+		holiday: [
+			"none",
+			"winter",
+			"halloween",
+			"autumn",
+			"sakura",
+			"newyear",
+		].includes(obj.holiday)
+			? (obj.holiday as HolidayKind)
+			: undefined,
 		accent: pickHex(
 			obj.accent || c.focusBorder || c["button.background"],
 			base.accent,
@@ -1126,10 +1175,9 @@ export function surface(
 	const light = !!theme.light;
 	const hasBackdrop = !!cfg?.hasBackdrop;
 	const perf = !!cfg?.perfMode;
-	const sAlpha = hasBackdrop
-		? Math.min(cfg?.surfaceOpacity ?? 88, 99)
-		: (cfg?.surfaceOpacity ?? 100);
-	const barAlpha = hasBackdrop ? Math.max(10, sAlpha - 4) : sAlpha;
+	// A solid window must paint every surface, including the thinner chrome.
+	const sAlpha = hasBackdrop ? (cfg?.surfaceOpacity ?? 88) : 100;
+	const barAlpha = sAlpha < 100 ? Math.max(10, sAlpha - 4) : 100;
 	const blurPx = perf ? 0 : (cfg?.blur ?? 14);
 	const radius = cfg?.radius ?? 8;
 	const preset =
@@ -1148,9 +1196,7 @@ export function surface(
 		"--fg": theme.fg,
 		"--bright": theme.bright ?? (light ? "#0f1420" : "#f6f7fb"),
 		"--accent": accent,
-		"--ink": light
-			? `color-mix(in srgb, ${accent} 86%, #1e1028)`
-			: accent,
+		"--ink": accentInk(theme, accent),
 		"--tint": `color-mix(in srgb, ${accent} ${light ? 11 : 15}%, transparent)`,
 		"--surface-alpha": sAlpha + "%",
 		"--bar-alpha": barAlpha + "%",

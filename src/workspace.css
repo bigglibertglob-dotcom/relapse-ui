@@ -1,0 +1,526 @@
+/* Title bar and editor chrome retain the same geometry at both densities. */
+.topbar {
+	padding-inline: 14px;
+	gap: 5px;
+}
+.topbar .brand {
+	padding-right: 4px;
+}
+.topbar .brand b {
+	font-size: 15px;
+	letter-spacing: -0.4px;
+}
+.topbar > button:not(.commandMini) {
+	width: 30px;
+	height: 30px;
+	padding: 0;
+	flex: none;
+}
+.topbar button > svg {
+	width: 15px;
+	height: 15px;
+}
+.topbar .commandMini {
+	width: clamp(218px, 26cqw, 370px);
+	box-shadow: 0 1px 2px #10142306;
+}
+.topbar .commandMini span {
+	display: block;
+}
+.topbar .commandMini kbd,
+.welcome kbd {
+	font:
+		500 10.5px Inter,
+		sans-serif;
+	letter-spacing: 0.15px;
+	color: var(--muted);
+	background: var(--bar-surface);
+	border: 1px solid var(--edge);
+	border-radius: var(--radius-sm);
+	padding: 2px 5px;
+}
+.topbar .commandMini kbd {
+	max-width: 44%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.topbar .navCluster {
+	height: 36px;
+	padding: 2px;
+	gap: 2px;
+	background: var(--panel-surface);
+	border: 1px solid var(--edge);
+	border-radius: var(--radius);
+}
+.topbar .navCluster button.selected {
+	font-weight: 600;
+}
+.topbar .navCluster button:focus-visible {
+	outline-offset: -1px;
+}
+.body > aside.sidebar[hidden] {
+	display: none;
+}
+.explorerHeading b {
+	text-transform: none;
+	letter-spacing: -0.15px;
+	font-size: 12px;
+	color: var(--fg);
+}
+.workspace .tabs {
+	padding-inline: 6px;
+	gap: 2px;
+}
+.tabs .tabDivider {
+	width: 1px;
+	height: 16px;
+	flex: none;
+	margin-inline: 4px;
+	background: var(--edge);
+}
+.workspace .tabs > button[aria-pressed="true"] {
+	color: var(--ink);
+	background: var(--tint);
+}
+.workspace .tabs > button:hover {
+	color: var(--bright);
+	background: var(--hover);
+}
+.workspace .tablist {
+	margin-right: 0;
+	overflow-y: hidden;
+	scroll-padding-inline: 4px;
+}
+.workspace .tab {
+	height: calc(100% - 8px);
+	border: 1px solid transparent;
+	border-radius: var(--radius);
+	margin-right: 2px;
+}
+.workspace .tab:hover {
+	background: var(--hover);
+}
+.workspace .tab.current {
+	background: var(--panel-surface);
+	border-color: var(--edge);
+	box-shadow: 0 1px 2px #080a1208;
+}
+.workspace .tab.current button:first-child {
+	font-weight: 600;
+}
+.workspace .tab button:focus-visible {
+	outline-offset: -1px;
+}
+.workspace
+	.tab:not(.current):not(:hover)
+	button:nth-child(2):not(.dirty, :focus-visible) {
+	opacity: 0.58;
+}
+.workspace .tabLine {
+	border-radius: 3px;
+}
+.workspace .crumbFile {
+	display: inline-flex;
+	min-width: 0;
+	max-width: 62%;
+}
+.workspace .crumbFile span {
+	display: block;
+	min-width: 0;
+}
+.workspace .paneFoot {
+	font-size: 11px;
+}
+.workspace .views {
+	padding-inline: 8px;
+}
+.workspace .actions {
+	gap: 6px;
+}
+main .grip {
+	touch-action: none;
+	padding: 0;
+	flex: none;
+	background-color: transparent;
+}
+main .grip:is(:hover, :active, :focus-visible) {
+	background-color: var(--ink);
+}
+main .grip:focus-visible {
+	outline: 2px solid var(--bg);
+	outline-offset: 0;
+}
+
+/* A single scrolling surface keeps long recovery and recent lists reachable. */
+.homePage {
+	--home-gutter: clamp(20px, 3cqw, 34px);
+	display: flex;
+	flex-direction: column;
+	padding: clamp(20px, 5vh, 54px) 28px;
+	background:
+		radial-gradient(ellipse at 50% -35%, var(--tint), transparent 64%),
+		var(--bar-surface);
+}
+.homePage .welcome {
+	flex: none;
+	width: 100%;
+	max-width: 846px;
+	margin: auto;
+	padding: 0;
+	border: 1px solid var(--edge);
+	border-radius: calc(var(--radius-lg) * 1.5);
+	background: var(--panel-surface);
+	box-shadow:
+		0 2px 6px #12142305,
+		0 16px 52px #1013230a;
+	overflow: clip;
+}
+.welcomeTitle {
+	position: relative;
+	isolation: isolate;
+	gap: 15px;
+	padding: 34px var(--home-gutter);
+	border-bottom: 1px solid var(--edge);
+	background: linear-gradient(110deg, transparent 20%, var(--tint));
+	overflow: hidden;
+}
+main .welcomeTitle .welcomeArt {
+	position: absolute;
+	inset: 0 0 0 auto;
+	z-index: -1;
+	width: 68%;
+	height: 100%;
+	fill: none;
+	stroke: var(--accent);
+	stroke-width: 1.2;
+	mask-image: linear-gradient(90deg, transparent, #000 53%, #0005);
+	opacity: 0.44;
+	pointer-events: none;
+}
+.welcomeTitle .mark {
+	margin: 0;
+}
+.welcomeTitle h1 {
+	margin: 0;
+	gap: 10px;
+	font-size: 30px;
+	font-weight: 680;
+	letter-spacing: -1.2px;
+}
+.welcomeTitle h1 small {
+	font:
+		500 10.5px "JetBrains Mono",
+		monospace;
+	letter-spacing: normal;
+	color: var(--muted);
+	border: 1px solid var(--edge);
+	border-radius: var(--radius-sm);
+	padding: 2px 6px;
+}
+.homePage .welcomeTitle p {
+	display: flex;
+	font-size: 12px;
+	margin: 4px 0 0;
+	gap: 6px;
+	white-space: nowrap;
+}
+.welcomeTitle p span {
+	max-width: 46%;
+}
+.welcomeTitle p i {
+	width: 3px;
+	height: 3px;
+	border-radius: 50%;
+	background: currentColor;
+	margin: 0 3px;
+	flex: none;
+}
+.homePage .resume {
+	width: clamp(198px, 31%, 250px);
+	height: 56px;
+	gap: 12px;
+	padding-inline: 16px;
+	border: 0;
+	border-radius: var(--radius-lg);
+	color: var(--bg);
+	background: var(--ink);
+	box-shadow: 0 3px 12px var(--tint);
+	font-size: 13px;
+	font-weight: 640;
+}
+.homePage .resume:hover {
+	background: color-mix(in srgb, var(--ink) 88%, var(--bright));
+	color: var(--bg);
+}
+main .homePage .resume:focus-visible {
+	outline: 2px solid var(--ink);
+	outline-offset: 3px;
+}
+.resume small {
+	margin-top: 3px;
+	gap: 6px;
+	font-size: 11.5px;
+	font-weight: 450;
+}
+.resume small b {
+	padding-inline: 4px;
+	background: color-mix(in srgb, var(--bg) 16%, transparent);
+	border-radius: 3px;
+	font-size: 10px;
+	font-weight: 550;
+}
+.homePage .recoveryList {
+	padding: 12px var(--home-gutter);
+	border-bottom: 1px solid var(--edge);
+}
+.homePage .recoveryList li:last-child {
+	border: 0;
+}
+.welcomeContent {
+	display: grid;
+	grid-template-columns: minmax(220px, 34%) minmax(0, 1fr);
+	padding: 26px var(--home-gutter) 30px;
+}
+.welcomeContent h2 {
+	margin: 0;
+	color: var(--bright);
+	font-size: 14px;
+	font-weight: 640;
+	line-height: 28px;
+	letter-spacing: -0.2px;
+}
+.homeActions {
+	align-self: start;
+	position: sticky;
+	top: 12px;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 9px;
+	padding-right: var(--home-gutter);
+}
+.homeActions h2 {
+	margin-bottom: 3px;
+}
+.homePage .homeActions button,
+.homePage .recentFile {
+	width: 100%;
+	justify-content: flex-start;
+	gap: 10px;
+	padding-inline: 12px;
+	font-size: 12.5px;
+	font-weight: 550;
+	border-radius: var(--radius);
+}
+.homePage .homeActions button {
+	height: 42px;
+}
+.homePage .homeActions button:hover {
+	border-color: color-mix(in srgb, var(--ink) 50%, var(--edge));
+	background: var(--bar-surface);
+}
+.welcome kbd {
+	max-width: 42%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.homePage .homeActions svg,
+.homePage .resume svg {
+	width: 16px;
+	height: 16px;
+}
+.homeActions svg {
+	color: var(--ink);
+}
+.homeRecents {
+	min-width: 0;
+	padding-left: var(--home-gutter);
+	border-left: 1px solid var(--edge);
+}
+.homeRecentHeading {
+	margin-bottom: 8px;
+}
+.homePage .homeRecentHeading button,
+.homePage .homeLinks button {
+	border: 0;
+	background: transparent;
+	color: var(--muted);
+	font-size: 11.5px;
+	padding-inline: 7px;
+}
+.homePage .homeRecentHeading button:hover,
+.homePage .homeLinks button:hover {
+	color: var(--bright);
+	background: var(--hover);
+}
+.homePage .recentFile {
+	border: 0;
+	height: 50px;
+	background: none;
+	padding-inline: 8px;
+}
+.homePage .recentFile:hover {
+	background: var(--hover);
+	color: var(--bright);
+}
+.recentFile .recentIcon {
+	display: grid;
+	place-items: center;
+	width: 30px;
+	height: 30px;
+	flex: none;
+	border: 1px solid var(--edge);
+	border-radius: var(--radius);
+	background: var(--bar-surface);
+}
+.recentLabel {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 3px;
+}
+.recentLabel small {
+	text-align: left;
+	font-size: 11px;
+	font-weight: 420;
+	color: var(--muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.recentFile > svg {
+	color: var(--muted);
+}
+.recentFile > svg,
+.resume > svg {
+	transition: transform var(--dur-fast) var(--ease);
+}
+@media (prefers-reduced-motion: no-preference) {
+	:is(.recentFile, .resume):is(:hover, :focus-visible) > svg {
+		transform: translateX(2px);
+	}
+}
+.homeEmpty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	min-height: 140px;
+	gap: 5px;
+	color: var(--muted);
+	background: var(--bar-surface);
+	border-radius: var(--radius);
+}
+.homeEmpty p {
+	margin: 0;
+}
+.homePage .homeEmpty svg {
+	width: 20px;
+	height: 20px;
+}
+.homeLinks {
+	gap: 6px;
+	flex-wrap: wrap;
+	padding: 12px calc(var(--home-gutter) - 7px);
+	border-top: 1px solid var(--edge);
+	background: var(--bar-surface);
+}
+
+@container (max-width: 1040px) {
+	.topbar .commandMini {
+		width: auto;
+	}
+	.topbar .commandMini span {
+		display: none;
+	}
+	.topbar .commandMini kbd {
+		max-width: 104px;
+	}
+}
+@container (max-width: 850px) {
+	.topbar {
+		padding-inline: 9px;
+		gap: 3px;
+	}
+	.homePage {
+		padding: 24px 18px;
+	}
+	.welcomeTitle {
+		padding-block: 24px;
+	}
+	.welcomeContent {
+		padding-block: 20px;
+	}
+}
+@container (max-width: 705px) {
+	.homeRecentHeading kbd {
+		display: none;
+	}
+	.homePage {
+		padding-inline: 14px;
+	}
+	.workspace .actions {
+		padding-inline: 6px;
+		gap: 2px;
+	}
+}
+@container (max-width: 600px) {
+	.homePage {
+		padding: 12px;
+		--home-gutter: 16px;
+	}
+	.welcomeTitle {
+		flex-wrap: wrap;
+		padding-block: 18px;
+	}
+	.welcomeTitle .welcomeArt,
+	.homeLinks span {
+		display: none;
+	}
+	.welcomeTitle h1 {
+		font-size: 24px;
+	}
+	.homePage .resume {
+		width: 100%;
+		height: 48px;
+	}
+	.welcomeContent {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 20px;
+	}
+	.homeActions {
+		position: static;
+		padding-right: 0;
+		gap: 6px;
+	}
+	.homePage .homeActions button {
+		height: 36px;
+	}
+	.homeRecents {
+		padding-left: 0;
+		border-left: 0;
+	}
+}
+@media (max-height: 640px) {
+	.homePage {
+		padding-block: 14px;
+	}
+	.welcomeTitle {
+		padding-block: 16px;
+	}
+	.welcomeTitle h1 {
+		font-size: 25px;
+	}
+	.welcomeContent {
+		padding-block: 14px;
+	}
+	.homePage .resume {
+		height: 48px;
+	}
+	.homePage .homeActions button {
+		height: 36px;
+	}
+	.homePage .recentFile {
+		height: 43px;
+	}
+	.homeLinks {
+		padding-block: 8px;
+	}
+}

@@ -1,9 +1,9 @@
 import * as m from "monaco-editor/esm/vs/editor/editor.api";
 import "monaco-editor/esm/vs/editor/editor.all";
 import Worker from "monaco-editor/esm/vs/editor/editor.worker?worker";
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import type { Doc, Issue, Prefs } from "./state";
-import { hexWithAlpha, type ThemeDef } from "./themes";
+import { accentInk, hexWithAlpha, type ThemeDef } from "./themes";
 
 Object.assign(self, { MonacoEnvironment: { getWorker: () => new Worker() } });
 
@@ -119,12 +119,10 @@ function applyMonacoTheme(
 	italicComments: boolean,
 	syntaxMode: string,
 	transparentCanvas: boolean,
+	contrast: boolean,
 ) {
 	const light = !!theme.light;
-	if (syntaxMode === "Monaco" && !transparentCanvas) {
-		m.editor.setTheme(light ? "vs" : "vs-dark");
-		return;
-	}
+	const ink = accentInk(theme, accent);
 	const colors = theme.tokens;
 	const bg = transparentCanvas ? "#00000000" : theme.bg;
 	const lineHighlight = transparentCanvas
@@ -152,23 +150,25 @@ function applyMonacoTheme(
 						"identifier",
 					].map((token, i) => ({
 						token,
-						foreground: colors[i],
+						foreground: contrast && i === 5 ? theme.fg.slice(1) : colors[i],
 						fontStyle: i === 5 && italicComments ? "italic" : "",
 					})),
 		colors: {
-			focusBorder: "#00000000",
+			focusBorder: contrast ? theme.fg : ink,
 			"editor.background": bg,
 			"editorGutter.background": bg,
 			"editor.foreground": theme.fg,
 			"editor.lineHighlightBackground": lineHighlight,
 			"editor.lineHighlightBorder": "#00000000",
-			"editorLineNumber.foreground": light ? "#94a0b5" : "#626a7d",
+			"editorLineNumber.foreground": contrast ? theme.fg : theme.muted,
 			"editorLineNumber.activeForeground": theme.fg,
-			"editorIndentGuide.background1": hexWithAlpha(theme.edge, 75),
+			"editorIndentGuide.background1": contrast
+				? theme.muted
+				: hexWithAlpha(theme.edge, 75),
 			"editorIndentGuide.activeBackground1": hexWithAlpha(accent, 65),
 			"editor.selectionBackground": hexWithAlpha(accent, light ? 22 : 30),
 			"editor.inactiveSelectionBackground": hexWithAlpha(accent, 14),
-			"editorCursor.foreground": accent,
+			"editorCursor.foreground": ink,
 			"editorWidget.background": theme.panel,
 			"editorWidget.border": theme.edge,
 			"minimap.background": bg,
@@ -181,13 +181,14 @@ function applyMonacoTheme(
 }
 
 const models = new Map<string, m.editor.ITextModel>();
+const views = new WeakMap<m.editor.ITextModel, m.editor.ICodeEditorViewState>();
 
 export function model(d: Doc) {
 	let current = models.get(d.id);
 	if (!current) {
 		current = m.editor.createModel(
 			d.text,
-			d.id.endsWith(".txt") ? "plaintext" : "luau",
+			d.id.toLowerCase().endsWith(".txt") ? "plaintext" : "luau",
 		);
 		models.set(d.id, current);
 	}
@@ -219,7 +220,11 @@ export function insertEditorText(
 	const md = model(d);
 	const sel = ed?.getSelection() ?? new m.Range(1, 1, 1, 1);
 	md.pushStackElement();
-	md.pushEditOperations([], [{ range: sel, text, forceMoveMarkers: true }], () => null);
+	md.pushEditOperations(
+		[],
+		[{ range: sel, text, forceMoveMarkers: true }],
+		() => null,
+	);
 	md.pushStackElement();
 	ed?.focus();
 }
@@ -264,8 +269,8 @@ type Props = {
 export const Editor = memo(function Editor(props: Props) {
 	const ref = useRef<HTMLDivElement>(null),
 		ed = useRef<m.editor.IStandaloneCodeEditor | null>(null),
-		views = useRef(new Map<string, m.editor.ICodeEditorViewState | null>()),
 		live = useRef(props);
+	const [narrow, setNarrow] = useState(false);
 	live.current = props;
 	const { doc, p, theme, hasBackdrop, primary } = props;
 
@@ -301,21 +306,34 @@ export const Editor = memo(function Editor(props: Props) {
 			reportCursor();
 		});
 		editor.onDidChangeModelContent(() => live.current.change());
-		return () => editor.dispose();
+		const resize = editor.onDidLayoutChange(({ width }) =>
+			setNarrow(width < 480),
+		);
+		setNarrow(editor.getLayoutInfo().width < 480);
+		return () => {
+			resize.dispose();
+			const md = editor.getModel();
+			const state = editor.saveViewState();
+			if (md && state) views.set(md, state);
+			editor.dispose();
+		};
 	}, [primary]);
 
 	useEffect(() => {
 		const editor = ed.current!;
-		editor.setModel(model(doc));
-		editor.restoreViewState(views.current.get(doc.id) || null);
+		const md = model(doc);
+		editor.setModel(md);
+		editor.restoreViewState(views.get(md) || null);
 		const pos = editor.getPosition();
 		if (pos) live.current.cursor(`Ln ${pos.lineNumber}, Col ${pos.column}`);
-		if (live.current.selected) {
+		if (live.current.selected && !ref.current?.closest("[inert]")) {
 			editor.focus();
 			live.current.focus(editor);
 		}
 		return () => {
-			views.current.set(doc.id, editor.saveViewState());
+			if (editor.getModel() !== md) return;
+			const state = editor.saveViewState();
+			if (state) views.set(md, state);
 		};
 	}, [doc.id, primary]);
 
@@ -334,6 +352,7 @@ export const Editor = memo(function Editor(props: Props) {
 				p.italicComments,
 				p.syntax,
 				transparentCanvas,
+				p.contrast,
 			);
 		}
 	}, [
@@ -342,6 +361,7 @@ export const Editor = memo(function Editor(props: Props) {
 		p.accent,
 		p.italicComments,
 		p.syntax,
+		p.contrast,
 		p.surfaceOpacity,
 		hasBackdrop,
 	]);
@@ -349,14 +369,17 @@ export const Editor = memo(function Editor(props: Props) {
 	useEffect(() => {
 		model(doc).updateOptions({ tabSize: p.indent, insertSpaces: true });
 		const fast = p.perfMode;
-		const animate = p.motion && !p.reduce && !fast;
+		const animate = p.motion && p.animPreset !== "off" && !p.reduce && !fast;
 		ed.current!.updateOptions({
-			fontFamily: `"${p.font}", "Liberation Mono", "JetBrains Mono", monospace`,
+			fontFamily:
+				p.font === "monospace"
+					? "monospace"
+					: `"${p.font}", "Liberation Mono", "JetBrains Mono", monospace`,
 			fontSize: p.size,
 			lineHeight: p.lineHeight,
 			fontLigatures: p.ligatures,
 			minimap: {
-				enabled: p.map && !fast,
+				enabled: p.map && !fast && !narrow,
 				renderCharacters: false,
 				maxColumn: 96,
 				scale: 1,
@@ -365,13 +388,14 @@ export const Editor = memo(function Editor(props: Props) {
 			wordWrap: p.wrap ? "on" : "off",
 			// A second scroll animation on top of the webview's own feels late.
 			smoothScrolling: false,
-			cursorStyle: p.cursorStyle as "line" | "block" | "underline" | "line-thin",
-			cursorBlinking: p.cursorBlink as
-				| "blink"
-				| "smooth"
-				| "phase"
-				| "expand"
-				| "solid",
+			cursorStyle: p.cursorStyle as
+				| "line"
+				| "block"
+				| "underline"
+				| "line-thin",
+			cursorBlinking: p.reduce
+				? "solid"
+				: (p.cursorBlink as "blink" | "smooth" | "phase" | "expand" | "solid"),
 			cursorSmoothCaretAnimation: animate && p.smoothCaret ? "on" : "off",
 			bracketPairColorization: { enabled: p.bracketColors },
 			renderWhitespace: p.whitespace as
@@ -393,6 +417,8 @@ export const Editor = memo(function Editor(props: Props) {
 		p.ligatures,
 		p.italicComments,
 		p.map,
+		narrow,
+		p.animPreset,
 		p.lineNumberMode,
 		p.wrap,
 		p.motion,

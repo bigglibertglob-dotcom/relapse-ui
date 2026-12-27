@@ -10,24 +10,35 @@ import {
 	FolderPlus,
 	GitBranch,
 	Globe,
-	Plus,
 	RefreshCw,
 	Search,
+	SearchX,
 	Sparkles,
 	Star,
 	Wrench,
 	X,
 	Zap,
 } from "lucide-react";
-import { memo, useMemo, useState } from "react";
-import { base, load, parent, type PluginMap } from "./state";
+import {
+	type CSSProperties,
+	memo,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { base, load, type PluginMap, parent } from "./state";
+import "./explorer.css";
 
 export function Lua({ id }: { id: string }) {
-	if (id.endsWith(".txt")) return <FileText className="fileGlyph mutedGlyph" />;
+	if (id.toLowerCase().endsWith(".txt"))
+		return <FileText className="fileGlyph mutedGlyph" />;
 	return (
 		<Code2
 			className={
-				"fileGlyph " + (id.endsWith(".lua") ? "luaGlyph" : "luauGlyph")
+				"fileGlyph " +
+				(id.toLowerCase().endsWith(".lua") ? "luaGlyph" : "luauGlyph")
 			}
 		/>
 	);
@@ -47,7 +58,6 @@ type Props = {
 	recent: string[];
 	create: (path: string, folder: boolean) => void;
 	refresh: () => void;
-	pick: () => void;
 	plugins: PluginMap;
 	gitBranch: string;
 	runGit: (action: string) => void;
@@ -59,6 +69,25 @@ type Props = {
 };
 
 const order = new Intl.Collator();
+
+// Normalize only for comparing folders. Use the original IDs for file actions.
+function folderPath(path: string) {
+	return `${path.replace(/\\/g, "/").replace(/\/+$/, "")}/`;
+}
+
+function highlightMatch(name: string, query: string) {
+	if (!query) return name;
+	const start = name.toLowerCase().indexOf(query);
+	if (start < 0) return name;
+	const end = start + query.length;
+	return (
+		<>
+			{name.slice(0, start)}
+			<mark>{name.slice(start, end)}</mark>
+			{name.slice(end)}
+		</>
+	);
+}
 
 export const Explorer = memo(function Explorer({
 	auto,
@@ -74,7 +103,6 @@ export const Explorer = memo(function Explorer({
 	recent,
 	create,
 	refresh,
-	pick,
 	plugins,
 	gitBranch,
 	runGit,
@@ -85,13 +113,49 @@ export const Explorer = memo(function Explorer({
 	relapseConnected,
 }: Props) {
 	const [query, search] = useState("");
+	const searchInput = useRef<HTMLInputElement>(null);
+	const scroller = useRef<HTMLDivElement>(null);
+	const treeScroll = useRef(0);
 	const [target, select] = useState(root);
 	const [openPlugin, setOpenPlugin] = useState<string>("");
 	const [showPlugins, setShowPlugins] = useState(() =>
-		load("pluginsOpen", true),
+		load("pluginsOpen", false),
 	);
+	const [showRecent, setShowRecent] = useState(true);
 
 	const directory = items.get(target) ? target : root;
+	const nested = directory !== root;
+	const rootPath = folderPath(root);
+	const rootName = base(rootPath.slice(0, -1)) || root || "Workspace";
+	const targetTitle = `New items in ${directory}. Reset to ${root}`;
+	const filter = query.trim().toLowerCase();
+
+	// A refresh can remove the target. Recreating that folder shouldn't silently
+	// redirect future creations back into it.
+	useEffect(() => {
+		if (target !== directory) select(directory);
+	}, [target, directory]);
+
+	useLayoutEffect(() => {
+		if (scroller.current)
+			scroller.current.scrollTop = filter ? 0 : treeScroll.current;
+	}, [filter]);
+
+	function inWorkspace(id: string) {
+		return items.has(id) || id.replace(/\\/g, "/").startsWith(rootPath);
+	}
+
+	function folderLabel(dir: string) {
+		if (!dir) return rootName;
+		const path = folderPath(dir);
+		if (!path.startsWith(rootPath)) return dir;
+		return path.slice(rootPath.length, -1) || rootName;
+	}
+
+	function clearSearch() {
+		search("");
+		searchInput.current?.focus();
+	}
 
 	const recentsList = useMemo(() => {
 		const merged = [...new Set([...favorites, ...recent])];
@@ -99,17 +163,16 @@ export const Explorer = memo(function Explorer({
 	}, [favorites, recent]);
 
 	const searchResults = useMemo(() => {
-		const q = query.trim().toLowerCase();
-		if (!q) return [];
-		return [...new Set([...items.keys(), ...favorites, ...recent, ...auto])].filter(
-			(id) => !items.get(id) && base(id).toLowerCase().includes(q),
-		);
-	}, [query, items, favorites, recent, auto]);
+		if (!filter) return [];
+		return [
+			...new Set([...items.keys(), ...favorites, ...recent, ...auto]),
+		].filter((id) => !items.get(id) && base(id).toLowerCase().includes(filter));
+	}, [filter, items, favorites, recent, auto]);
 
 	const children = useMemo(() => {
 		const map = new Map<string, [string, boolean][]>();
 		for (const entry of items) {
-			const dir = parent(entry[0]);
+			const dir = folderPath(parent(entry[0]));
 			const list = map.get(dir);
 			if (list) list.push(entry);
 			else map.set(dir, [entry]);
@@ -136,8 +199,9 @@ export const Explorer = memo(function Explorer({
 	}
 
 	function recentRow(id: string) {
-		const fav = favorites.includes(id);
 		const isOnline = id.startsWith("online:") || id.startsWith("github:");
+		if (!isOnline && inWorkspace(id)) return fileRow(id, "recent");
+		const fav = favorites.includes(id);
 		const sub = isOnline ? "Online Hub" : parent(id) || root;
 		return (
 			<div
@@ -174,17 +238,26 @@ export const Explorer = memo(function Explorer({
 		);
 	}
 
-	function fileRow(id: string, depth = 0) {
+	function fileRow(id: string, view: "tree" | "recent" | "search" = "tree") {
 		const fav = favorites.includes(id);
+		const name = base(id);
+		const local = view !== "search" || inWorkspace(id);
+		const detailed = local && view !== "tree";
 		return (
 			<div
 				key={id}
-				className={"file row " + (id === active ? "selected" : "")}
-				style={{ paddingLeft: 10 + depth * 14 }}
+				className={
+					"file row" +
+					(local ? " explorerFile" : "") +
+					(detailed ? " explorerDetail" : "") +
+					(id === active ? " selected" : "")
+				}
+				style={local ? undefined : { paddingLeft: 9 }}
 			>
 				<button
 					type="button"
 					className="grow"
+					aria-current={(local && id === active) || undefined}
 					onClick={() => {
 						open(id);
 						select(parent(id));
@@ -192,12 +265,23 @@ export const Explorer = memo(function Explorer({
 					title={id}
 				>
 					<Lua id={id} />
-					<span>{base(id)}</span>
+					{detailed ? (
+						<span className="explorerLabel">
+							<span>{highlightMatch(name, filter)}</span>
+							<small dir="rtl">
+								<bdi dir="ltr">{folderLabel(parent(id))}</bdi>
+							</small>
+						</span>
+					) : (
+						<span>{name}</span>
+					)}
 				</button>
 				<button
 					type="button"
 					className={"hover " + (fav ? "pinned" : "")}
 					title={fav ? "Remove favorite" : "Pin favorite"}
+					aria-label={local ? `Pin ${name}` : undefined}
+					aria-pressed={local ? fav : undefined}
 					onClick={() => star(id)}
 				>
 					<Star fill={fav ? "currentColor" : "none"} />
@@ -207,22 +291,23 @@ export const Explorer = memo(function Explorer({
 	}
 
 	function tree(dir: string, depth = 0): React.ReactNode {
-		return children.get(dir)?.map(([id, folder]) => {
-			if (!folder) return fileRow(id, depth);
+		const rows = children.get(folderPath(dir))?.map(([id, folder]) => {
+			if (!folder) return fileRow(id);
 			const shown = expanded.includes(id);
 			const Icon = shown ? FolderOpen : Folder;
 			return (
 				<div key={id}>
 					<button
 						type="button"
-						className={"folder " + (target === id ? "target" : "")}
-						style={{ paddingLeft: 8 + depth * 14 }}
+						className={"folder " + (directory === id ? "target" : "")}
+						title={id}
+						aria-expanded={shown}
 						onClick={() => {
 							select(id);
 							toggle(id);
 						}}
 					>
-						<ChevronRight className={shown ? "down" : ""} />
+						<ChevronRight />
 						<Icon />
 						<span>{base(id)}</span>
 					</button>
@@ -230,6 +315,20 @@ export const Explorer = memo(function Explorer({
 				</div>
 			);
 		});
+		if (!depth) return rows;
+		const content = rows ?? (
+			<small className="explorerEmptyFolder">Empty folder</small>
+		);
+		// Keep room for the filename and pin at the narrowest sidebar width.
+		if (depth > 5) return content;
+		return (
+			<div
+				className="explorerChildren"
+				style={{ "--explorer-depth": depth } as CSSProperties}
+			>
+				{content}
+			</div>
+		);
 	}
 
 	const anyPlugin =
@@ -241,64 +340,128 @@ export const Explorer = memo(function Explorer({
 
 	return (
 		<>
-			<label className="input sidebarSearch">
-				<Search />
-				<input
-					value={query}
-					placeholder="Search files…"
-					onChange={(e) => search(e.target.value)}
-				/>
+			<search className="input sidebarSearch explorerFilter">
+				<label>
+					<Search />
+					<input
+						ref={searchInput}
+						value={query}
+						aria-label="Search files"
+						onKeyDown={(e) => {
+							if (e.key === "Escape" && !e.nativeEvent.isComposing)
+								clearSearch();
+						}}
+						placeholder="Search files…"
+						onChange={(e) => {
+							if (!filter)
+								treeScroll.current = scroller.current?.scrollTop ?? 0;
+							search(e.target.value);
+						}}
+					/>
+				</label>
 				{query && (
-					<button
-						type="button"
-						title="Clear search"
-						onClick={() => search("")}
-					>
+					<button type="button" title="Clear search" onClick={clearSearch}>
 						<X />
 					</button>
 				)}
-			</label>
+			</search>
 
-			<div className="scroll grow sidebarScroll">
-				{query ? (
-					<div className="searchList">
-						{searchResults.map((id) => fileRow(id))}
-						{!searchResults.length && (
-							<small className="mutedEmpty">No matching scripts</small>
+			<div ref={scroller} className="scroll grow sidebarScroll">
+				{filter ? (
+					<div className="searchList localExplorer">
+						{searchResults.length ? (
+							<>
+								<div className="explorerCount" role="status">
+									{searchResults.length}{" "}
+									{searchResults.length === 1 ? "result" : "results"}
+								</div>
+								{searchResults.map((id) => fileRow(id, "search"))}
+							</>
+						) : (
+							<div className="explorerEmpty">
+								<SearchX />
+								<span role="status">No matching files</span>
+								<button type="button" onClick={clearSearch}>
+									Show all files
+								</button>
+							</div>
 						)}
 					</div>
 				) : (
 					<>
-						<section className="sideSection">
-							<div className="sideHead row">
-								<Clock3 />
-								<span>Recents</span>
-							</div>
-							{recentsList.length ? (
-								recentsList.map((id) => recentRow(id))
-							) : (
-								<small className="mutedNote">
-									Opened scripts appear here.
-								</small>
-							)}
-							<div className="row createPair">
+						<section className="sideSection treeSection localExplorer">
+							<div className="sideHead row treeHead">
+								{nested ? (
+									<button
+										className="grow treeTitle"
+										type="button"
+										title={targetTitle}
+										aria-label={targetTitle}
+										onClick={() => select(root)}
+									>
+										<span dir="rtl">
+											<bdi dir="ltr">
+												{rootName === "/"
+													? directory
+													: `${rootName} / ${folderLabel(directory)}`}
+											</bdi>
+										</span>
+										<X />
+									</button>
+								) : (
+									<span className="grow treeTitle" title={root}>
+										{rootName}
+									</span>
+								)}
 								<button
 									type="button"
-									title={"New file in " + base(directory)}
+									title={`New file in ${directory}`}
 									onClick={() => create(directory, false)}
 								>
-									<Plus />
-									New File
+									<FilePlus2 />
 								</button>
 								<button
 									type="button"
-									title={"New folder in " + base(directory)}
+									title={`New folder in ${directory}`}
 									onClick={() => create(directory, true)}
 								>
 									<FolderPlus />
-									New Folder
+								</button>
+								<button type="button" title="Refresh files" onClick={refresh}>
+									<RefreshCw />
 								</button>
 							</div>
+							<div className="treeBody">
+								{tree(root) ?? (
+									<div className="explorerEmpty">
+										<FolderOpen />
+										<span>This folder is empty</span>
+										<button type="button" onClick={() => create(root, false)}>
+											<FilePlus2 /> New file
+										</button>
+									</div>
+								)}
+							</div>
+						</section>
+						<section className="sideSection localExplorer">
+							<button
+								className="sideHead sideToggle row"
+								type="button"
+								aria-expanded={showRecent}
+								onClick={() => setShowRecent(!showRecent)}
+							>
+								<Clock3 />
+								<span className="grow">Recent & pinned</span>
+								<ChevronRight />
+							</button>
+							{showRecent &&
+								(recentsList.length ? (
+									recentsList.map((id) => recentRow(id))
+								) : (
+									<small className="explorerRecentNote">
+										Open a file, then use the star to pin it here.
+									</small>
+								))}
 						</section>
 
 						{anyPlugin && (
@@ -327,35 +490,58 @@ export const Explorer = memo(function Explorer({
 													<span className="pluginStripe gitStripe" />
 													<GitBranch />
 													<span className="grow">Git</span>
-													{gitBranch && <em className="branchTag">{gitBranch}</em>}
+													{gitBranch && (
+														<em className="branchTag">{gitBranch}</em>
+													)}
 													<ChevronDown
 														className={openPlugin === "git" ? "flip" : ""}
 													/>
 												</button>
 												{openPlugin === "git" && (
 													<div className="pluginBody">
-														<button type="button" onClick={() => runGit("status")}>
+														<button
+															type="button"
+															onClick={() => runGit("status")}
+														>
 															Status
 														</button>
-														<button type="button" onClick={() => runGit("diff")}>
+														<button
+															type="button"
+															onClick={() => runGit("diff")}
+														>
 															Diff
 														</button>
 														<button type="button" onClick={() => runGit("log")}>
 															Log
 														</button>
-														<button type="button" onClick={() => runGit("add_all")}>
+														<button
+															type="button"
+															onClick={() => runGit("add_all")}
+														>
 															Stage All
 														</button>
-														<button type="button" onClick={() => runGit("commit")}>
+														<button
+															type="button"
+															onClick={() => runGit("commit")}
+														>
 															Commit…
 														</button>
-														<button type="button" onClick={() => runGit("pull")}>
+														<button
+															type="button"
+															onClick={() => runGit("pull")}
+														>
 															Pull
 														</button>
-														<button type="button" onClick={() => runGit("push")}>
+														<button
+															type="button"
+															onClick={() => runGit("push")}
+														>
 															Push
 														</button>
-														<button type="button" onClick={() => runGit("init")}>
+														<button
+															type="button"
+															onClick={() => runGit("init")}
+														>
 															Init Repo
 														</button>
 													</div>
@@ -576,28 +762,6 @@ export const Explorer = memo(function Explorer({
 								)}
 							</section>
 						)}
-
-						<section className="sideSection treeSection">
-							<div className="sideHead row treeHead">
-								<span className="grow treeTitle" title={root}>
-									{base(root)}
-								</span>
-								<button
-									type="button"
-									title={"New file in " + base(directory)}
-									onClick={() => create(directory, false)}
-								>
-									<FilePlus2 />
-								</button>
-								<button type="button" title="Refresh files" onClick={refresh}>
-									<RefreshCw />
-								</button>
-								<button type="button" title="Open folder" onClick={pick}>
-									<FolderOpen />
-								</button>
-							</div>
-							<div className="treeBody">{tree(root)}</div>
-						</section>
 					</>
 				)}
 			</div>

@@ -1,0 +1,36 @@
+/* The cutout inverts against the current palette, including custom themes. */
+main :is(button, span).mark {
+	--mark-ink: color-mix(in srgb, var(--ink) 78%, var(--bright));
+	position: relative;
+	display: inline-grid;
+	place-items: center;
+	width: var(--mark);
+	height: var(--mark);
+	padding: 0;
+	flex: none;
+	overflow: hidden;
+	border-radius: calc(var(--mark) * 0.24);
+	background: var(--tint);
+	color: var(--mark-ink);
+}
+main .mark svg {
+	position: relative;
+	width: calc(var(--mark) * 0.72);
+	height: calc(var(--mark) * 0.72);
+	fill: currentColor;
+	overflow: visible;
+}
+
+main button.mark:is(:hover, :focus-visible) {
+	background: var(--mark-ink);
+	color: var(--bg);
+}
+.mark path {
+	transition: transform var(--dur-med) var(--ease);
+}
+button.mark:hover path:first-child {
+	transform: translate(-500px, 500px);
+}
+button.mark:hover path:last-child {
+	transform: translate(350px, -350px);
+}

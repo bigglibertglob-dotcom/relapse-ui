@@ -68,7 +68,8 @@ export const Backdrop = memo(function Backdrop({ p, theme }: Props) {
 		p.holidayFx &&
 		p.motion &&
 		!p.reduce &&
-		!p.perfMode;
+		!p.perfMode &&
+		p.animPreset !== "off";
 
 	useEffect(() => {
 		if (!runFx) return;
