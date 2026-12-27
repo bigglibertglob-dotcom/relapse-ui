@@ -1,0 +1,422 @@
+import * as m from "monaco-editor/esm/vs/editor/editor.api";
+import "monaco-editor/esm/vs/editor/editor.all";
+import Worker from "monaco-editor/esm/vs/editor/editor.worker?worker";
+import { memo, useEffect, useRef } from "react";
+import type { Doc, Issue, Prefs } from "./state";
+import { hexWithAlpha, type ThemeDef } from "./themes";
+
+Object.assign(self, { MonacoEnvironment: { getWorker: () => new Worker() } });
+
+m.languages.register({ id: "luau" });
+m.languages.setLanguageConfiguration("luau", {
+	comments: { lineComment: "--", blockComment: ["--[[", "]]"] },
+	brackets: [
+		["(", ")"],
+		["[", "]"],
+		["{", "}"],
+	],
+	autoClosingPairs: ["()", "[]", "{}", '""', "''", "``"].map((pair) => ({
+		open: pair[0],
+		close: pair[1],
+	})),
+	indentationRules: {
+		increaseIndentPattern:
+			/\b(then|do|repeat|else)\s*$|\bfunction\b.*\)\s*$|\{\s*$/,
+		decreaseIndentPattern: /^\s*(end|else|elseif|until|\})/,
+	},
+});
+
+m.languages.setMonarchTokensProvider("luau", {
+	keywords:
+		"and break continue do else elseif end export false for function if in local nil not or repeat return then true type typeof until while".split(
+			" ",
+		),
+	tokenizer: {
+		root: [
+			[/--\[\[/, "comment", "@comment"],
+			[/--.*/, "comment"],
+			[/\[\[/, "string", "@long"],
+			[/"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|`[^`]*`?/, "string"],
+			[/0[xX][\da-fA-F_]+|0[bB][01_]+|\d[\d_]*(?:\.\d+)?/, "number"],
+			[
+				/[a-zA-Z_]\w*(?=\s*\()/,
+				{ cases: { "@keywords": "keyword", "@default": "callable" } },
+			],
+			[
+				/\b(game|task|workspace|script|math|os|table|string|number|boolean|buffer|Instance|Vector3|Vector2|CFrame|Color3|UDim2|Enum|Player|Model|TweenInfo|RaycastParams)\b/,
+				"builtin",
+			],
+			[
+				/[a-zA-Z_]\w*/,
+				{ cases: { "@keywords": "keyword", "@default": "identifier" } },
+			],
+			[/[{}()[\]]/, "@brackets"],
+			[/[=+*-/]+/, "operator"],
+		],
+		comment: [
+			[/\]\]/, "comment", "@pop"],
+			[/./, "comment"],
+		],
+		long: [
+			[/\]\]/, "string", "@pop"],
+			[/./, "string"],
+		],
+	},
+});
+
+const snippets: Record<string, string> = {
+	GetService: 'GetService("${1:Players}")',
+	WaitForChild: 'WaitForChild("${1:Name}")',
+	FindFirstChild: 'FindFirstChild("${1:Name}")',
+	Connect: "Connect(function(${1:player})\n\t$0\nend)",
+	print: "print($0)",
+	require: "require($0)",
+	function: "function ${1:name}(${2:args})\n\t$0\nend",
+	for: "for ${1:i}, ${2:value} in ${3:items} do\n\t$0\nend",
+	if: "if ${1:condition} then\n\t$0\nend",
+	warn: "warn($0)",
+	pcall: "local ok, err = pcall(function()\n\t$0\nend)",
+};
+
+m.languages.registerCompletionItemProvider("luau", {
+	triggerCharacters: [":", "."],
+	provideCompletionItems(model, pos) {
+		const word = model.getWordUntilPosition(pos);
+		return {
+			suggestions: [
+				...Object.keys(snippets),
+				..."local return end then else elseif game workspace task script Players PlayerAdded PlayerRemoving ReplicatedStorage RunService TweenService UserInputService DataStoreService HttpService CollectionService UserId CharacterAdded Vector3 CFrame Instance Color3 UDim2 Enum".split(
+					" ",
+				),
+			].map((label) => ({
+				label,
+				kind: snippets[label]
+					? m.languages.CompletionItemKind.Snippet
+					: m.languages.CompletionItemKind.Text,
+				insertText: snippets[label] || label,
+				insertTextRules:
+					m.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+				range: new m.Range(
+					pos.lineNumber,
+					word.startColumn,
+					pos.lineNumber,
+					pos.column,
+				),
+			})),
+		};
+	},
+});
+
+if (typeof document !== "undefined" && document.fonts?.ready) {
+	document.fonts.ready.then(() => {
+		m.editor.remeasureFonts();
+	});
+}
+
+function applyMonacoTheme(
+	theme: ThemeDef,
+	accent: string,
+	italicComments: boolean,
+	syntaxMode: string,
+	transparentCanvas: boolean,
+) {
+	const light = !!theme.light;
+	if (syntaxMode === "Monaco" && !transparentCanvas) {
+		m.editor.setTheme(light ? "vs" : "vs-dark");
+		return;
+	}
+	const colors = theme.tokens;
+	const bg = transparentCanvas ? "#00000000" : theme.bg;
+	const lineHighlight = transparentCanvas
+		? hexWithAlpha(theme.hover, 42)
+		: hexWithAlpha(theme.hover, light ? 65 : 72);
+
+	m.editor.defineTheme("strata-live", {
+		base: light ? "vs" : "vs-dark",
+		inherit: true,
+		rules:
+			syntaxMode === "Monaco"
+				? [
+						{
+							token: "comment",
+							fontStyle: italicComments ? "italic" : "",
+						},
+					]
+				: [
+						"keyword",
+						"callable",
+						"string",
+						"builtin",
+						"number",
+						"comment",
+						"identifier",
+					].map((token, i) => ({
+						token,
+						foreground: colors[i],
+						fontStyle: i === 5 && italicComments ? "italic" : "",
+					})),
+		colors: {
+			focusBorder: "#00000000",
+			"editor.background": bg,
+			"editorGutter.background": bg,
+			"editor.foreground": theme.fg,
+			"editor.lineHighlightBackground": lineHighlight,
+			"editor.lineHighlightBorder": "#00000000",
+			"editorLineNumber.foreground": light ? "#94a0b5" : "#626a7d",
+			"editorLineNumber.activeForeground": theme.fg,
+			"editorIndentGuide.background1": hexWithAlpha(theme.edge, 75),
+			"editorIndentGuide.activeBackground1": hexWithAlpha(accent, 65),
+			"editor.selectionBackground": hexWithAlpha(accent, light ? 22 : 30),
+			"editor.inactiveSelectionBackground": hexWithAlpha(accent, 14),
+			"editorCursor.foreground": accent,
+			"editorWidget.background": theme.panel,
+			"editorWidget.border": theme.edge,
+			"minimap.background": bg,
+			"scrollbarSlider.background": hexWithAlpha(theme.muted, 24),
+			"scrollbarSlider.hoverBackground": hexWithAlpha(theme.muted, 42),
+			"scrollbarSlider.activeBackground": hexWithAlpha(accent, 55),
+		},
+	});
+	m.editor.setTheme("strata-live");
+}
+
+const models = new Map<string, m.editor.ITextModel>();
+
+export function model(d: Doc) {
+	let current = models.get(d.id);
+	if (!current) {
+		current = m.editor.createModel(
+			d.text,
+			d.id.endsWith(".txt") ? "plaintext" : "luau",
+		);
+		models.set(d.id, current);
+	}
+	return current;
+}
+
+export function dispose(id: string) {
+	models.get(id)?.dispose();
+	models.delete(id);
+}
+
+export function replaceModelText(d: Doc, nextText: string) {
+	const md = model(d);
+	if (md.getValue() === nextText) return;
+	md.pushStackElement();
+	md.pushEditOperations(
+		[],
+		[{ range: md.getFullModelRange(), text: nextText }],
+		() => null,
+	);
+	md.pushStackElement();
+}
+
+export function insertEditorText(
+	ed: m.editor.IStandaloneCodeEditor | null,
+	d: Doc,
+	text: string,
+) {
+	const md = model(d);
+	const sel = ed?.getSelection() ?? new m.Range(1, 1, 1, 1);
+	md.pushStackElement();
+	md.pushEditOperations([], [{ range: sel, text, forceMoveMarkers: true }], () => null);
+	md.pushStackElement();
+	ed?.focus();
+}
+
+export function markers(d: Doc, items: Issue[]) {
+	const md = model(d);
+	m.editor.setModelMarkers(
+		md,
+		"strata",
+		items.map((item) => {
+			const line = Math.max(1, Math.min(item.line, md.getLineCount()));
+			const col = Math.max(1, Math.min(item.col, md.getLineMaxColumn(line)));
+			return {
+				startLineNumber: line,
+				endLineNumber: line,
+				startColumn: col,
+				endColumn:
+					md.getWordAtPosition({ lineNumber: line, column: col })?.endColumn ||
+					col + 1,
+				message: item.message,
+				severity: item.error
+					? m.MarkerSeverity.Error
+					: m.MarkerSeverity.Warning,
+			};
+		}),
+	);
+}
+
+type Props = {
+	doc: Doc;
+	p: Prefs;
+	theme: ThemeDef;
+	hasBackdrop: boolean;
+	focus: (ed: m.editor.IStandaloneCodeEditor) => void;
+	cursor: (s: string) => void;
+	primary: boolean;
+	selected: boolean;
+	change: () => void;
+	onBlurSave?: () => void;
+};
+
+export const Editor = memo(function Editor(props: Props) {
+	const ref = useRef<HTMLDivElement>(null),
+		ed = useRef<m.editor.IStandaloneCodeEditor | null>(null),
+		views = useRef(new Map<string, m.editor.ICodeEditorViewState | null>()),
+		live = useRef(props);
+	live.current = props;
+	const { doc, p, theme, hasBackdrop, primary } = props;
+
+	useEffect(() => {
+		const editor = m.editor.create(ref.current!, {
+			model: null,
+			automaticLayout: true,
+			occurrencesHighlight: "off",
+			scrollBeyondLastLine: false,
+			padding: { top: 10, bottom: 10 },
+			lineNumbersMinChars: 3,
+			lineDecorationsWidth: 14,
+			folding: true,
+			showFoldingControls: "mouseover",
+			renderLineHighlight: "line",
+			scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
+			fixedOverflowWidgets: true,
+			largeFileOptimizations: true,
+		});
+		ed.current = editor;
+		const reportCursor = () => {
+			const pos = editor.getPosition();
+			if (pos) live.current.cursor(`Ln ${pos.lineNumber}, Col ${pos.column}`);
+		};
+		editor.onDidFocusEditorText(() => {
+			live.current.focus(editor);
+			reportCursor();
+		});
+		editor.onDidBlurEditorText(() => {
+			live.current.onBlurSave?.();
+		});
+		editor.onDidChangeCursorPosition(() => {
+			reportCursor();
+		});
+		editor.onDidChangeModelContent(() => live.current.change());
+		return () => editor.dispose();
+	}, [primary]);
+
+	useEffect(() => {
+		const editor = ed.current!;
+		editor.setModel(model(doc));
+		editor.restoreViewState(views.current.get(doc.id) || null);
+		const pos = editor.getPosition();
+		if (pos) live.current.cursor(`Ln ${pos.lineNumber}, Col ${pos.column}`);
+		if (live.current.selected) {
+			editor.focus();
+			live.current.focus(editor);
+		}
+		return () => {
+			views.current.set(doc.id, editor.saveViewState());
+		};
+	}, [doc.id, primary]);
+
+	useEffect(() => {
+		if (props.selected && !ref.current?.closest("[inert]")) {
+			ed.current?.focus();
+		}
+	}, [props.selected]);
+
+	useEffect(() => {
+		if (primary) {
+			const transparentCanvas = hasBackdrop && p.surfaceOpacity < 100;
+			applyMonacoTheme(
+				theme,
+				p.accent,
+				p.italicComments,
+				p.syntax,
+				transparentCanvas,
+			);
+		}
+	}, [
+		primary,
+		theme,
+		p.accent,
+		p.italicComments,
+		p.syntax,
+		p.surfaceOpacity,
+		hasBackdrop,
+	]);
+
+	useEffect(() => {
+		model(doc).updateOptions({ tabSize: p.indent, insertSpaces: true });
+		const fast = p.perfMode;
+		const animate = p.motion && !p.reduce && !fast;
+		ed.current!.updateOptions({
+			fontFamily: `"${p.font}", "Liberation Mono", "JetBrains Mono", monospace`,
+			fontSize: p.size,
+			lineHeight: p.lineHeight,
+			fontLigatures: p.ligatures,
+			minimap: {
+				enabled: p.map && !fast,
+				renderCharacters: false,
+				maxColumn: 96,
+				scale: 1,
+			},
+			lineNumbers: p.lineNumberMode as "on" | "relative" | "off",
+			wordWrap: p.wrap ? "on" : "off",
+			// A second scroll animation on top of the webview's own feels late.
+			smoothScrolling: false,
+			cursorStyle: p.cursorStyle as "line" | "block" | "underline" | "line-thin",
+			cursorBlinking: p.cursorBlink as
+				| "blink"
+				| "smooth"
+				| "phase"
+				| "expand"
+				| "solid",
+			cursorSmoothCaretAnimation: animate && p.smoothCaret ? "on" : "off",
+			bracketPairColorization: { enabled: p.bracketColors },
+			renderWhitespace: p.whitespace as
+				| "none"
+				| "selection"
+				| "boundary"
+				| "all",
+			guides: { indentation: p.indentGuides },
+			stickyScroll: { enabled: p.stickyScroll && !fast },
+			autoClosingBrackets: p.autoClose ? "languageDefined" : "never",
+			autoClosingQuotes: p.autoClose ? "languageDefined" : "never",
+		});
+		m.editor.remeasureFonts();
+	}, [
+		p.indent,
+		p.font,
+		p.size,
+		p.lineHeight,
+		p.ligatures,
+		p.italicComments,
+		p.map,
+		p.lineNumberMode,
+		p.wrap,
+		p.motion,
+		p.reduce,
+		p.perfMode,
+		p.cursorStyle,
+		p.cursorBlink,
+		p.smoothCaret,
+		p.bracketColors,
+		p.whitespace,
+		p.indentGuides,
+		p.stickyScroll,
+		p.autoClose,
+		doc.id,
+	]);
+
+	return <div className="pane" ref={ref} />;
+});
+
+export function moveModel(id: string, next: string) {
+	const md = models.get(id);
+	if (!md) return;
+	models.delete(id);
+	models.set(next, md);
+	const lang = next.toLowerCase().endsWith(".txt") ? "plaintext" : "luau";
+	if (lang !== md.getLanguageId()) m.editor.setModelLanguage(md, lang);
+}

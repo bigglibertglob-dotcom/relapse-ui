@@ -1,0 +1,32 @@
+[package]
+name = "relapse"
+version = "1.0.0"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version="1", features= ["derive"] }
+full_moon = {version="2",features= ["luau"] }
+open = "5"
+serde_json="1"
+tempfile="3"
+tauri-plugin-clipboard-manager="2"
+reqwest = { version="0.12", default-features=false, features= ["rustls-tls", "json"] }
+sysinfo = { version="0.37", default-features=false, features= ["system"] }
+tokio = { version = "1", features = ["net", "io-util", "sync", "time", "rt-multi-thread", "macros"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+gdkwayland-sys = "0.19"
+libc = "0.2"
+wayland-client = { version = "0.31", features = ["system", "dlopen"] }
+wayland-protocols = { version = "0.32", features = ["client", "staging"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

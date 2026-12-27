@@ -1,0 +1,294 @@
+use reqwest::Client;
+use serde::Serialize;
+use serde_json::Value;
+use std::{
+    fs::{self, File},
+    io::{BufRead, BufReader, Seek, SeekFrom},
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+use tauri::{AppHandle, Manager, State};
+
+// Public Roblox user ID for the default profile. Never use a login cookie.
+const PROFILE: u64 = 5383075127;
+#[derive(Default, Clone, Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Session {
+    universe_id: Option<u64>,
+    place_id: Option<u64>,
+    pid: Option<u32>,
+    playing: bool,
+}
+fn number(line: &str, label: &str) -> Option<u64> {
+    let tail = line.split_once(label)?.1.trim_start();
+    tail.split(|c: char| !c.is_ascii_digit())
+        .next()?
+        .parse()
+        .ok()
+}
+impl Session {
+    fn event(&mut self, line: &str, profile_id: u64) {
+        if line.contains("leaveUGCGameInternal")
+            || line.contains("leaveUGCGame:")
+            || line.contains("Disconnect reason received")
+            || line.contains("onGameLeaveBegin")
+        {
+            self.playing = false;
+        }
+        // Only the numeric join summary identifies both player and experience.
+        // Per-connection disconnects may occur during a teleport.
+        if !line.contains("placeid:") || !line.contains("universeid:") {
+            return;
+        }
+        if number(line, "userid:") != Some(profile_id) {
+            *self = Self::default();
+            return;
+        }
+        if let (Some(place), Some(universe)) =
+            (number(line, "placeid:"), number(line, "universeid:"))
+        {
+            if place > 0 && universe > 0 {
+                self.place_id = Some(place);
+                self.universe_id = Some(universe);
+                self.playing = true
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Reader {
+    path: PathBuf,
+    offset: u64,
+    profile_id: u64,
+    session: Session,
+}
+impl Reader {
+    fn read(&mut self, path: &Path, profile_id: u64) -> std::io::Result<Session> {
+        let mut file = File::open(path)?;
+        let len = file.metadata()?.len();
+        if self.path != path || len < self.offset || self.profile_id != profile_id {
+            *self = Self {
+                path: path.to_owned(),
+                profile_id,
+                ..Default::default()
+            }
+        }
+        file.seek(SeekFrom::Start(self.offset))?;
+        let mut input = BufReader::new(file);
+        let mut row = Vec::new();
+        loop {
+            row.clear();
+            let n = input.read_until(b'\n', &mut row)?;
+            if n == 0 || !row.ends_with(b"\n") {
+                break;
+            }
+            self.offset += n as u64;
+            self.session
+                .event(&String::from_utf8_lossy(&row), profile_id);
+        }
+        Ok(self.session.clone())
+    }
+}
+
+fn logs(home: PathBuf) -> PathBuf {
+    if cfg!(target_os = "windows") {
+        std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home.join("AppData/Local"))
+            .join("Roblox/logs")
+    } else if cfg!(target_os = "macos") {
+        home.join("Library/Logs/Roblox")
+    } else {
+        home.join(".var/app/org.vinegarhq.Sober/data/sober/appData/logs")
+    }
+}
+fn player_pid(created: Option<SystemTime>) -> Option<u32> {
+    let start = created?.duration_since(UNIX_EPOCH).ok()?.as_secs();
+    let mut system = System::new();
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing()
+            .without_tasks()
+            .with_exe(UpdateKind::OnlyIfNotSet),
+    );
+    system
+        .processes()
+        .values()
+        .filter(|p| {
+            let name = p
+                .exe()
+                .and_then(Path::file_name)
+                .unwrap_or_else(|| p.name())
+                .to_string_lossy()
+                .to_ascii_lowercase();
+            matches!(
+                name.as_str(),
+                "sober"
+                    | "robloxplayerbeta.exe"
+                    | "robloxplayer"
+                    | "robloxplayerbeta"
+                    | "robloxplayer.exe"
+            ) && p.start_time() <= start + 3
+                && start.saturating_sub(p.start_time()) < 180
+        })
+        .min_by_key(|p| p.start_time().abs_diff(start))
+        .map(|p| p.pid().as_u32())
+}
+#[tauri::command]
+pub async fn local_session(
+    app: AppHandle,
+    http: State<'_, Client>,
+    username: Option<String>,
+) -> Result<Session, String> {
+    let profile_id = match username.as_deref().map(str::trim) {
+        None | Some("") => PROFILE,
+        Some(name) if name.eq_ignore_ascii_case("piercedmyheart4z") => PROFILE,
+        Some(name) => resolve_user_id(&http, name).await.unwrap_or(PROFILE),
+    };
+    let home = app.path().home_dir().map_err(super::error)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let folder = logs(home);
+        if !folder.exists() {
+            return Ok(Session::default());
+        }
+        let newest = fs::read_dir(folder)
+            .map_err(super::error)?
+            .flatten()
+            .filter(|entry| {
+                let name = entry.file_name().to_string_lossy().to_lowercase();
+                name.contains("_player_")
+                    && name.ends_with(".log")
+                    && entry.file_type().is_ok_and(|kind| kind.is_file())
+            })
+            .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok());
+        let Some(log) = newest else {
+            return Ok(Session::default());
+        };
+        let state = app.state::<Mutex<Reader>>();
+        let mut session = state
+            .lock()
+            .map_err(super::error)?
+            .read(&log.path(), profile_id)
+            .map_err(super::error)?;
+        if session.universe_id.is_some() {
+            session.pid = player_pid(log.metadata().ok().and_then(|m| m.created().ok()))
+        }
+        session.playing &= session.pid.is_some();
+        Ok(session)
+    })
+    .await
+    .map_err(super::error)?
+}
+
+pub fn http() -> Result<Client, reqwest::Error> {
+    Client::builder()
+        .timeout(Duration::from_secs(7))
+        .redirect(reqwest::redirect::Policy::none())
+        .user_agent("Relapse/1.0")
+        .build()
+}
+async fn data(request: reqwest::RequestBuilder) -> Result<Value, String> {
+    let response = request.send().await.map_err(|_| "Roblox is unreachable")?;
+    if !response.status().is_success() {
+        return Err(format!("Roblox returned {}", response.status()));
+    }
+    let json = response
+        .json::<Value>()
+        .await
+        .map_err(|_| "Invalid Roblox response")?;
+    json["data"]
+        .as_array()
+        .and_then(|a| a.first())
+        .cloned()
+        .ok_or_else(|| "No Roblox result".into())
+}
+fn thumbnail(row: &Value, target: u64) -> Option<String> {
+    if row["targetId"].as_u64() != Some(target) || row["state"] != "Completed" {
+        return None;
+    }
+    row["imageUrl"]
+        .as_str()
+        .filter(|url| url.starts_with("https://tr.rbxcdn.com/"))
+        .map(str::to_owned)
+}
+async fn resolve_user_id(http: &Client, username: &str) -> Result<u64, String> {
+    if username.eq_ignore_ascii_case("piercedmyheart4z") {
+        return Ok(PROFILE);
+    }
+    if username.is_empty()
+        || username.len() > 20
+        || !username
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+    {
+        return Err("Invalid username".into());
+    }
+    data(
+        http.post("https://users.roblox.com/v1/usernames/users")
+            .json(&serde_json::json!({"usernames":[username],"excludeBannedUsers":false})),
+    )
+    .await?["id"]
+        .as_u64()
+        .ok_or_else(|| "Unknown user".into())
+}
+
+#[tauri::command]
+pub async fn player_avatar(http: State<'_, Client>, username: String) -> Result<String, String> {
+    let id = resolve_user_id(&http, &username).await?;
+    let row=data(http.get(format!("https://thumbnails.roblox.com/v1/users/avatar?userIds={id}&size=420x420&format=Png&isCircular=false"))).await?;
+    thumbnail(&row, id).ok_or_else(|| "Avatar pending".into())
+}
+#[tauri::command]
+pub async fn experience(http: State<'_, Client>, universe_id: u64) -> Result<Value, String> {
+    let game = data(http.get(format!(
+        "https://games.roblox.com/v1/games?universeIds={universe_id}"
+    )))
+    .await;
+    let icon=data(http.get(format!("https://thumbnails.roblox.com/v1/games/icons?universeIds={universe_id}&size=420x420&format=Png&isCircular=false"))).await;
+    if game.is_err() && icon.is_err() {
+        return Err("Experience unavailable".into());
+    }
+    let name = game
+        .ok()
+        .filter(|r| r["id"] == universe_id)
+        .and_then(|r| r["name"].as_str().map(str::to_owned));
+    let image = icon.ok().and_then(|r| thumbnail(&r, universe_id));
+    Ok(serde_json::json!({"name":name,"icon":image}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+    #[test]
+    fn session_changes() {
+        let mut reader = Reader::default();
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        writeln!(file, "placeid:123, userid:{PROFILE}, universeid:456,").unwrap();
+        let a = reader.read(file.path(), PROFILE).unwrap();
+        assert!(a.playing);
+        assert_eq!(a.universe_id, Some(456));
+        write!(file, "placeid:222, userid:{PROFILE}, universeid:").unwrap();
+        assert_eq!(reader.read(file.path(), PROFILE).unwrap(), a);
+        writeln!(file, "789,").unwrap();
+        let b = reader.read(file.path(), PROFILE).unwrap();
+        assert_eq!(b.place_id, Some(222));
+        assert_eq!(b.universe_id, Some(789));
+        writeln!(file, "leaveUGCGameInternal").unwrap();
+        assert!(!reader.read(file.path(), PROFILE).unwrap().playing);
+        writeln!(file, "placeid:2, userid:5, universeid:3,").unwrap();
+        assert_eq!(
+            reader.read(file.path(), PROFILE).unwrap(),
+            Session::default()
+        );
+    }
+    #[test]
+    fn rejects_foreign_thumbnails() {
+        let row = serde_json::json!({"targetId":1,"state":"Completed","imageUrl":"https://example.com/file"});
+        assert!(thumbnail(&row, 1).is_none());
+    }
+}

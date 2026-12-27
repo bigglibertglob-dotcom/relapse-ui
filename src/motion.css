@@ -1,0 +1,236 @@
+/* Movement shared by the whole app. Only opacity and transform are animated.
+   Reduced motion, performance mode and "off" stop all of it through .still. */
+
+/* ── Sliding markers ──────────────────────────────────────────────────────── */
+.navCluster,
+.tablist {
+	position: relative;
+}
+.glider {
+	position: absolute;
+	left: 0;
+	pointer-events: none;
+	opacity: 0;
+	transition:
+		transform calc(var(--dur-med) * 1.5) var(--ease),
+		width calc(var(--dur-med) * 1.5) var(--ease),
+		opacity var(--dur-fast) var(--ease);
+}
+.glider.shown {
+	opacity: 1;
+}
+.navPill {
+	top: calc(50% - 13px);
+	height: 26px;
+	border-radius: var(--radius-sm);
+	background: var(--tint);
+}
+.navCluster button {
+	position: relative;
+	z-index: 1;
+}
+main .navCluster button.selected {
+	background: transparent;
+}
+.navCluster button.selected svg {
+	animation: navIcon calc(var(--dur-med) * 1.8) var(--ease);
+}
+.tabLine {
+	bottom: 0;
+	height: 2px;
+	background: var(--ink);
+}
+.tab {
+	animation: tabOpen var(--dur-med) var(--ease);
+}
+
+/* ── Each page arrives its own way ────────────────────────────────────────── */
+.body.away {
+	visibility: hidden;
+}
+/* See-through pages show the editor behind them, softened so text stays readable */
+.has-backdrop:not(.perf) .body.away {
+	visibility: visible;
+	filter: blur(calc(var(--blur) * 0.22));
+}
+
+/* Editor: the panels slide together */
+.body.here aside.sidebar {
+	animation: fromLeft calc(var(--dur-med) * 1.7) var(--ease) backwards;
+}
+.body.here .panes,
+.body.here .empty {
+	animation: fromRight calc(var(--dur-med) * 1.7) var(--ease) backwards;
+}
+.body.here .output,
+.body.here .actions {
+	animation: fromBelow calc(var(--dur-med) * 1.7) var(--ease) backwards;
+}
+
+/* Home: the logo lands, then the rows follow */
+main .home {
+	animation: fadeIn var(--dur-med) var(--ease);
+}
+.home:not(.onlineView):not(.clients) section > * {
+	animation: fromBelow calc(var(--dur-med) * 1.8) var(--ease) backwards;
+}
+.home:not(.onlineView):not(.clients) section > :first-child {
+	animation-name: land;
+}
+.home section > :nth-child(2) {
+	animation-delay: 30ms;
+}
+.home section > :nth-child(3) {
+	animation-delay: 55ms;
+}
+.home section > :nth-child(4) {
+	animation-delay: 80ms;
+}
+.home section > :nth-child(n + 5) {
+	animation-delay: 110ms;
+}
+.home section > :nth-child(n + 8) {
+	animation-delay: 150ms;
+}
+
+/* Online: cards are dealt out */
+.onlineView .onlineTop,
+.onlineView .onlineHeader {
+	animation: fromAbove calc(var(--dur-med) * 1.6) var(--ease) backwards;
+}
+.onlineView .scriptCard {
+	animation: deal calc(var(--dur-med) * 1.7) var(--ease) backwards;
+}
+.scriptCard:nth-child(3n + 2) {
+	animation-delay: 45ms;
+}
+.scriptCard:nth-child(3n) {
+	animation-delay: 90ms;
+}
+
+/* Clients: zooms forward */
+.clients section {
+	animation: zoomIn calc(var(--dur-med) * 1.6) var(--ease) backwards;
+}
+
+/* Settings: the list comes from the left, the options from the right */
+main .settings {
+	animation: fadeIn var(--dur-fast) var(--ease);
+}
+.settings aside:first-child {
+	animation: fromLeft calc(var(--dur-med) * 1.6) var(--ease) backwards;
+}
+.settings .options {
+	animation: fromRight calc(var(--dur-med) * 1.4) var(--ease) backwards;
+}
+
+@keyframes fadeIn {
+	from {
+		opacity: 0;
+	}
+}
+@keyframes fromLeft {
+	from {
+		opacity: 0;
+		transform: translateX(-26px);
+	}
+}
+@keyframes fromRight {
+	from {
+		opacity: 0;
+		transform: translateX(30px);
+	}
+}
+@keyframes fromAbove {
+	from {
+		opacity: 0;
+		transform: translateY(-14px);
+	}
+}
+@keyframes fromBelow {
+	from {
+		opacity: 0;
+		transform: translateY(18px);
+	}
+}
+@keyframes zoomIn {
+	from {
+		opacity: 0;
+		transform: scale(0.95);
+	}
+}
+@keyframes deal {
+	from {
+		opacity: 0;
+		transform: translateY(24px) rotate(1.2deg) scale(0.97);
+	}
+}
+@keyframes land {
+	from {
+		opacity: 0;
+		transform: translateY(-22px) rotate(-14deg) scale(0.7);
+	}
+}
+@keyframes navIcon {
+	40% {
+		transform: translateY(-3px) scale(1.14);
+	}
+}
+@keyframes tabOpen {
+	from {
+		opacity: 0;
+		transform: translateX(-10px);
+	}
+}
+
+/* ── Scrollbars get their own lane ────────────────────────────────────────── */
+.scroll::-webkit-scrollbar,
+.repoFileList::-webkit-scrollbar,
+.settings aside::-webkit-scrollbar {
+	width: 8px;
+	height: 8px;
+}
+.scroll::-webkit-scrollbar-track {
+	background: transparent;
+}
+.scroll::-webkit-scrollbar-thumb,
+.repoFileList::-webkit-scrollbar-thumb,
+.settings aside::-webkit-scrollbar-thumb {
+	border: 2px solid transparent;
+	border-radius: 99px;
+	background: color-mix(in srgb, var(--muted) 38%, transparent) content-box;
+}
+.scroll::-webkit-scrollbar-thumb:hover {
+	background-color: var(--muted);
+}
+.tablist::-webkit-scrollbar {
+	display: none;
+}
+/* The bar sits in the sidebar's edge padding, beside the cards */
+.sidebarScroll {
+	margin-right: -8px;
+	padding-right: 4px;
+	scrollbar-gutter: stable;
+	overflow-x: hidden;
+}
+.overlay-bars .sidebarScroll {
+	padding-right: 12px;
+}
+.overlay-bars dialog .scroll {
+	padding-right: 10px;
+}
+
+/* ── Less work per frame ──────────────────────────────────────────────────── */
+.sidebarScroll,
+.messages {
+	contain: content;
+	overscroll-behavior: contain;
+}
+.home,
+.settings .scroll {
+	overscroll-behavior: contain;
+}
+.hubCard {
+	content-visibility: auto;
+	contain-intrinsic-size: auto 170px;
+}
