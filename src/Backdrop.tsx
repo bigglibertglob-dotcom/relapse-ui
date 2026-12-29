@@ -203,8 +203,10 @@ export const Backdrop = memo(function Backdrop({ p, theme }: Props) {
 			? (wallpapers.find((w) => w.holiday === holidayKind) ?? wallpapers[4])
 			: (wallpapers.find((w) => w.id === p.bgPreset) ?? wallpapers[0]);
 
-	const showImage = p.bgMode === "image" && !!p.bgImage.trim();
-	const showPreset = p.bgMode === "preset" || p.bgMode === "holiday";
+	const showImage =
+		p.surfaceOpacity < 100 && p.bgMode === "image" && !!p.bgImage.trim();
+	const showPreset =
+		p.surfaceOpacity < 100 && (p.bgMode === "preset" || p.bgMode === "holiday");
 
 	if (!showImage && !showPreset && !runFx) return null;
 

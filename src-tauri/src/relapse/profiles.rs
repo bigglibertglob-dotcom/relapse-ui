@@ -595,7 +595,7 @@ pub fn launch_profile(
     let child = cmd
         .spawn()
         .map_err(|e| format!("Failed to start {}: {e}", launcher.display()))?;
-    Ok(child.id())
+    crate::launchers::track(profile, child)
 }
 
 #[derive(Debug, Clone, Serialize)]

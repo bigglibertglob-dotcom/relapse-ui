@@ -12,6 +12,7 @@ type Props = {
 	max: number;
 	reset: number;
 	scale: number;
+	reverse?: boolean;
 	onChange: (value: number) => void;
 };
 
@@ -36,6 +37,7 @@ export function ResizeGrip({
 	max,
 	reset,
 	scale,
+	reverse = false,
 	onChange,
 }: Props) {
 	const drag = useRef<Drag | null>(null);
@@ -77,11 +79,13 @@ export function ResizeGrip({
 		let change: number;
 		if (split) {
 			// The rendered pane width and pointer coordinates already include zoom.
-			const width = e.currentTarget.parentElement?.getBoundingClientRect().width;
+			const width =
+				e.currentTarget.parentElement?.getBoundingClientRect().width;
 			if (!width) return;
 			change = (delta * 100) / width;
 		} else {
-			change = (horizontal ? -delta : delta) / (scale > 0 ? scale : 1);
+			change =
+				(horizontal || reverse ? -delta : delta) / (scale > 0 ? scale : 1);
 		}
 		active.position = e[axis];
 		active.size += change;
@@ -112,7 +116,7 @@ export function ResizeGrip({
 
 	function keyDown(e: KeyboardEvent<HTMLHRElement>) {
 		if (e.altKey || e.ctrlKey || e.metaKey) return;
-		const step = (split ? 1 : 8) * (e.shiftKey ? 5 : 1);
+		const step = (split ? 1 : 8) * (e.shiftKey ? 5 : 1) * (reverse ? -1 : 1);
 		let next: number;
 		if (e.key === (horizontal ? "ArrowUp" : "ArrowRight"))
 			next = current + step;

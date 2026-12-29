@@ -7,7 +7,6 @@ import {
 	FileText,
 	Folder,
 	FolderOpen,
-	FolderPlus,
 	GitBranch,
 	Globe,
 	RefreshCw,
@@ -58,6 +57,7 @@ type Props = {
 	recent: string[];
 	create: (path: string, folder: boolean) => void;
 	refresh: () => void;
+	pickFolder: () => void;
 	plugins: PluginMap;
 	gitBranch: string;
 	runGit: (action: string) => void;
@@ -103,6 +103,7 @@ export const Explorer = memo(function Explorer({
 	recent,
 	create,
 	refresh,
+	pickFolder,
 	plugins,
 	gitBranch,
 	runGit,
@@ -200,7 +201,6 @@ export const Explorer = memo(function Explorer({
 
 	function recentRow(id: string) {
 		const isOnline = id.startsWith("online:") || id.startsWith("github:");
-		if (!isOnline && inWorkspace(id)) return fileRow(id, "recent");
 		const fav = favorites.includes(id);
 		const sub = isOnline ? "Online Hub" : parent(id) || root;
 		return (
@@ -389,6 +389,43 @@ export const Explorer = memo(function Explorer({
 					</div>
 				) : (
 					<>
+						<section className="sideSection recentSection localExplorer">
+							<button
+								className="sideHead sideToggle row"
+								type="button"
+								aria-expanded={showRecent}
+								onClick={() => setShowRecent(!showRecent)}
+							>
+								<Clock3 />
+								<span className="grow">Recents</span>
+								<ChevronRight />
+							</button>
+							{showRecent &&
+								(recentsList.length ? (
+									recentsList.map((id) => recentRow(id))
+								) : (
+									<small className="explorerRecentNote">
+										Open a file, then use the star to pin it here.
+									</small>
+								))}
+						</section>
+
+						<div className="createRow row">
+							<button
+								type="button"
+								title={`New file in ${directory}`}
+								onClick={() => create(directory, false)}
+							>
+								+ New file
+							</button>
+							<button
+								type="button"
+								title={`New folder in ${directory}`}
+								onClick={() => create(directory, true)}
+							>
+								New folder
+							</button>
+						</div>
 						<section className="sideSection treeSection localExplorer">
 							<div className="sideHead row treeHead">
 								{nested ? (
@@ -413,19 +450,8 @@ export const Explorer = memo(function Explorer({
 										{rootName}
 									</span>
 								)}
-								<button
-									type="button"
-									title={`New file in ${directory}`}
-									onClick={() => create(directory, false)}
-								>
-									<FilePlus2 />
-								</button>
-								<button
-									type="button"
-									title={`New folder in ${directory}`}
-									onClick={() => create(directory, true)}
-								>
-									<FolderPlus />
+								<button type="button" title="Open folder" onClick={pickFolder}>
+									<FolderOpen />
 								</button>
 								<button type="button" title="Refresh files" onClick={refresh}>
 									<RefreshCw />
@@ -443,27 +469,6 @@ export const Explorer = memo(function Explorer({
 								)}
 							</div>
 						</section>
-						<section className="sideSection localExplorer">
-							<button
-								className="sideHead sideToggle row"
-								type="button"
-								aria-expanded={showRecent}
-								onClick={() => setShowRecent(!showRecent)}
-							>
-								<Clock3 />
-								<span className="grow">Recent & pinned</span>
-								<ChevronRight />
-							</button>
-							{showRecent &&
-								(recentsList.length ? (
-									recentsList.map((id) => recentRow(id))
-								) : (
-									<small className="explorerRecentNote">
-										Open a file, then use the star to pin it here.
-									</small>
-								))}
-						</section>
-
 						{anyPlugin && (
 							<section className="sideSection">
 								<button

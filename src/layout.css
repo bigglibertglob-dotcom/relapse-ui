@@ -1,0 +1,570 @@
+/* Navigation and files share one strip, independent of the explorer width. */
+main.compact {
+	--top: 42px;
+	--sub: 39px;
+}
+main .topbar {
+	padding: 0 6px 0 12px;
+	gap: 3px;
+}
+main .topbar .brand b {
+	font-size: 14px;
+	letter-spacing: 0.15px;
+}
+main :is(.brand, .startContent) .mark {
+	background: none;
+	color: var(--bright);
+	margin: 0;
+}
+main :is(.brand, .startContent) .mark svg {
+	width: 100%;
+	height: 100%;
+}
+.topbar .betaBadge {
+	vertical-align: 1px;
+	margin-left: 7px;
+	padding: 3px 6px;
+	background: var(--panel);
+	border: 1px solid var(--edge);
+}
+main .subbar.workspace {
+	position: relative;
+	z-index: 3;
+	background: color-mix(in srgb, var(--bar-surface) 62%, var(--panel-surface));
+}
+main .subbar .navCluster {
+	border-right: 1px solid var(--edge);
+	padding-inline: 9px;
+	gap: 0;
+}
+main .subbar .navCluster button {
+	height: 100%;
+	border-radius: 0;
+	gap: 8px;
+	padding-inline: 12px;
+	color: var(--fg);
+}
+main .subbar .navCluster button.selected {
+	color: var(--bright);
+	background: var(--panel-surface);
+}
+main .subbar .navCluster button svg {
+	height: 13px;
+	width: 13px;
+}
+main .subbar .tab {
+	width: auto;
+	max-width: var(--tab-width);
+	padding: 0 3px 0 9px;
+	border-radius: var(--radius-sm);
+	color: var(--fg);
+}
+main .subbar .tab.current {
+	color: var(--bright);
+}
+main .subbar .tab button:first-child {
+	flex: 0 1 auto;
+	font-weight: 450;
+	padding: 0;
+}
+main .subbar .tab button:nth-child(2) {
+	width: 19px;
+	color: var(--muted);
+}
+main .subbar .tabs > button[aria-pressed="true"] {
+	color: var(--fg);
+	background: none;
+}
+main .subbar .tabs > button:hover {
+	color: var(--bright);
+	background: var(--hover);
+}
+main .editorArea:not([hidden]) {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+main .workspace .actions.noActions {
+	height: 0;
+	border: 0;
+	padding: 0;
+}
+main .actions.noActions > :not(dialog) {
+	display: none;
+}
+main .body .sidebar {
+	padding: 11px 9px 6px;
+	gap: 4px;
+}
+.sidebar .sidebarSearch {
+	margin: 0 2px;
+	height: 31px;
+	border: 1px solid var(--edge);
+	background: var(--bg-surface);
+	font-size: 11px;
+}
+.sidebar .sidebarScroll {
+	gap: 6px;
+}
+.sidebar .sidebarScroll > * {
+	flex: none;
+}
+.sidebar .recentSection .sideHead {
+	font-size: 10px;
+	text-transform: uppercase;
+	letter-spacing: 0.55px;
+}
+.sidebar .recentItem {
+	gap: 3px;
+	padding: 5px 1px;
+}
+.sidebar .recentItem .recentName {
+	font-size: 11px;
+	font-weight: 580;
+}
+.sidebar .recentItem .recentPath {
+	line-height: 14px;
+}
+.sidebar .recentItem .recentMain {
+	gap: 2px !important;
+}
+.sidebar .createRow {
+	gap: 6px;
+	border-bottom: 1px solid var(--edge);
+	padding: 2px 2px 8px;
+}
+.sidebar .createRow button {
+	flex: 1;
+	height: 26px;
+	background: var(--panel-surface);
+	border: 1px solid var(--edge);
+	font-size: 11px;
+	padding: 0;
+}
+.sidebar .createRow button:hover {
+	background: var(--hover);
+}
+.sidebar .treeSection .fileGlyph {
+	color: var(--ink);
+}
+.sidebar .treeSection .file .hover:not(:hover) {
+	opacity: 0.25;
+}
+.sidebar .treeSection .treeTitle {
+	color: var(--muted);
+	font-size: 11px;
+}
+/* Home remains in the same workspace as the console and the editor. */
+main .home.startPage {
+	position: relative;
+	inset: auto;
+	z-index: auto;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	padding: 26px 24px 16px;
+	gap: 19px;
+}
+main .startPage .startContent {
+	width: min(100%, 690px);
+	max-width: none;
+	margin: auto;
+	padding: 0 2px;
+}
+.startContent h1 {
+	margin: 0 0 25px;
+	gap: 12px;
+	font-size: 25px;
+	letter-spacing: 0.4px;
+	font-weight: 720;
+	text-transform: uppercase;
+}
+.startColumns {
+	display: grid;
+	grid-template-columns: minmax(0, 0.83fr) minmax(0, 1.17fr);
+	gap: clamp(24px, 4cqw, 52px);
+}
+.startColumns h2 {
+	color: var(--bright);
+	font-size: 14px;
+	font-weight: 580;
+	margin: 0 0 7px 6px;
+}
+main .startPage .startColumns button {
+	width: 100%;
+	justify-content: flex-start;
+	background: none;
+	color: var(--fg);
+	font-weight: 420;
+	gap: 9px;
+	padding: 0 6px;
+	border: 0;
+	height: 29px;
+	min-width: 0;
+}
+main .startPage .startColumns button:hover {
+	background: var(--hover);
+	color: var(--bright);
+}
+.startColumns :is(kbd, small) {
+	font:
+		11px Inter,
+		sans-serif;
+	color: var(--muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.startColumns button svg,
+.startRecent button span {
+	color: var(--ink);
+}
+.startRecent button span {
+	max-width: 58%;
+	flex: none;
+}
+.startPage > label {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 11px;
+	cursor: pointer;
+}
+main .startPage > label input {
+	margin: 0;
+	accent-color: var(--accent);
+	width: 12px;
+	height: 12px;
+}
+@container (max-width: 620px) {
+	.startColumns {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 20px;
+	}
+	main .startPage .startContent {
+		max-width: 390px;
+	}
+}
+/* The console keeps its search field in view, including during a pause. */
+.workspace .output {
+	background: var(--bar-surface);
+}
+.workspace .views {
+	gap: 2px;
+	border: 0;
+	padding: 0 6px;
+}
+.workspace .views > button.active {
+	background: var(--panel-surface);
+}
+.workspace .views > button.active:after {
+	display: none;
+}
+.workspace .views em {
+	background: none;
+	padding: 0;
+	color: var(--muted);
+	font-weight: 400;
+}
+.workspace .severity button {
+	height: 23px;
+	padding: 0 7px;
+	font-size: 11px;
+}
+.workspace .severity button[aria-pressed="true"] {
+	background: var(--hover);
+	color: var(--bright);
+}
+.workspace .views .filter {
+	padding: 0 2px 0 7px;
+	border: 1px solid var(--edge);
+	background: var(--bg-surface);
+	border-radius: var(--radius-sm);
+	height: 25px;
+	gap: 4px;
+	margin: 0 4px;
+	width: clamp(112px, 17cqw, 182px);
+}
+.workspace .filter:has(select) {
+	width: clamp(165px, 25cqw, 277px);
+}
+.workspace .views .filter:focus-within {
+	border-color: var(--ink);
+}
+.workspace .views .filter svg {
+	width: 12px;
+	height: 12px;
+}
+.workspace .views .filter input {
+	font-size: 11px;
+	height: 22px;
+	padding: 0 2px;
+	outline: none;
+}
+.workspace .views .filter select {
+	min-width: 80px;
+	height: 21px;
+	padding: 0 1px;
+	border: 0;
+}
+.workspace .views .filter button {
+	width: 20px;
+	height: 20px;
+	padding: 0;
+	flex: none;
+}
+.workspace .views .filter small {
+	padding: 0;
+	font-size: 10px;
+}
+.workspace .messages .blank {
+	justify-content: flex-start;
+	font-size: 11px;
+	padding: 7px 6px;
+	height: auto;
+}
+main .messages .line .logJump {
+	flex: none;
+	white-space: nowrap;
+}
+@container (max-width: 840px) {
+	.workspace .views {
+		height: auto;
+		min-height: 33px;
+		flex-wrap: wrap;
+		padding: 4px;
+		row-gap: 4px;
+	}
+	.workspace .views > button {
+		height: 25px;
+		padding-inline: 5px;
+	}
+	.workspace .views .filter {
+		flex: 1;
+		min-width: 92px;
+	}
+	.workspace .views .filter:has(select) {
+		min-width: 170px;
+	}
+	.workspace .severity button {
+		padding: 0 4px;
+	}
+	.workspace .views .tools {
+		margin-left: auto;
+		gap: 0;
+	}
+}
+@container (max-width: 640px) {
+	.workspace .views .tools {
+		order: 3;
+	}
+	.workspace .views .filter {
+		order: 2;
+		flex-basis: 52%;
+	}
+	.workspace .views .severity {
+		margin-right: auto;
+	}
+	.workspace .views > .grow {
+		flex-basis: 16%;
+	}
+	.workspace .views .filter {
+		margin-left: 0;
+	}
+	.workspace .actions {
+		gap: 2px;
+		padding-inline: 4px;
+	}
+	.workspace .actions > button {
+		padding-inline: 5px;
+	}
+	.workspace .actions .accountTrigger small {
+		display: none;
+	}
+}
+@container (max-width: 524px) {
+	.workspace .views .severity {
+		margin-right: 5%;
+	}
+	.workspace .actions > button:not(.accountTrigger, .execute) {
+		padding: 0;
+		width: 24px;
+	}
+	.workspace .actions .execute {
+		padding: 0 6px;
+		font-size: 11px;
+	}
+}
+/* Local profiles and launcher controls. */
+main .actions .accountTrigger {
+	max-width: min(245px, 36cqw);
+	gap: 7px;
+	background: var(--panel-surface);
+	border: 1px solid var(--edge);
+	min-width: 0;
+	font-size: 11px;
+}
+main .actions .accountTrigger:is(:hover, [aria-expanded="true"]) {
+	background: var(--hover);
+}
+.accountTrigger small,
+.accountSheet small {
+	color: var(--muted);
+	font-size: 11px;
+	font-weight: 400;
+}
+.accountTrigger b,
+.accountSheet b,
+.accountChoice small {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.accountTrigger b,
+.accountSheet b {
+	font-weight: 600;
+	color: var(--bright);
+}
+.accountTrigger small {
+	flex: none;
+}
+.accountTrigger .runLight,
+.accountSheet .runLight {
+	display: block;
+	flex: none;
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: var(--muted);
+}
+.runLight.waiting {
+	background: var(--yellow);
+}
+.runLight.ready {
+	background: var(--green);
+}
+main .actions .execute {
+	background: var(--panel-surface);
+	border-color: color-mix(in srgb, var(--accent) 56%, var(--edge));
+}
+main .actions .execute:hover {
+	background: var(--tint);
+}
+main .accountSheet {
+	position: absolute;
+	bottom: 46px;
+	right: 12px;
+	width: min(360px, calc(100% - 24px));
+	max-height: calc(100% - 70px);
+	border: 1px solid color-mix(in srgb, var(--edge) 88%, var(--muted));
+	box-shadow: 0 10px 36px #0003;
+	border-radius: var(--radius);
+	display: flex;
+	flex-direction: column;
+	font-size: 11px;
+	overflow: auto;
+}
+main .accountSheet button {
+	height: 24px;
+	gap: 7px;
+	padding: 0 6px;
+	font-size: 11px;
+	font-weight: 500;
+}
+main .accountSheet button:hover:not(:disabled) {
+	background: var(--hover);
+}
+.accountSheet .accountHead {
+	padding: 7px 8px 5px 14px;
+	gap: 7px;
+	flex: none;
+}
+.accountSheet .accountHead b {
+	font-size: 12px;
+}
+.accountSheet .accountHead button {
+	width: 24px;
+}
+.accountSheet .accountList {
+	overflow: auto;
+	max-height: 52vh;
+	min-height: 38px;
+	padding: 3px 10px 6px;
+}
+.accountSheet .accountEntry {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 64px;
+	height: 34px;
+	gap: 6px;
+}
+main .accountSheet .accountChoice {
+	justify-content: flex-start;
+	text-align: left;
+	padding-left: 2px;
+	height: 30px;
+}
+.accountChoice > svg {
+	color: var(--ink);
+	width: 12px;
+	height: 12px;
+}
+.accountChoice[aria-pressed="false"] > svg {
+	visibility: hidden;
+}
+.accountSheet .accountChoice b {
+	max-width: 65%;
+	flex: none;
+}
+.accountSheet .accountLaunch,
+.accountSheet form button {
+	min-width: 62px;
+	border: 1px solid color-mix(in srgb, var(--edge) 90%, var(--muted));
+}
+.accountSheet form {
+	padding: 5px 11px;
+	gap: 8px;
+}
+.accountSheet .joinBlock {
+	flex: none;
+	padding: 10px;
+	border-top: 1px solid var(--edge);
+}
+.accountSheet .joinBlock label {
+	text-transform: uppercase;
+	color: var(--muted);
+	font-weight: 650;
+	font-size: 10px;
+	letter-spacing: 0.45px;
+}
+main .accountSheet input {
+	display: block;
+	width: 100%;
+	height: 28px;
+	padding: 0 8px;
+	color: var(--fg);
+	background: var(--bg);
+	border-radius: var(--radius-sm);
+	border: 1px solid var(--edge);
+	font-size: 11px;
+	letter-spacing: normal;
+	font-weight: 400;
+}
+.accountSheet label input {
+	margin: 5px 0 7px;
+}
+.accountSheet .joinBlock .row {
+	justify-content: space-between;
+}
+.accountSheet .joinBlock svg {
+	width: 10px;
+	height: 10px;
+	fill: currentColor;
+}
+.accountSheet .selectionMode {
+	color: var(--muted);
+}
+.accountSheet .accountError {
+	color: var(--red);
+	padding: 5px 13px;
+	overflow-wrap: anywhere;
+}

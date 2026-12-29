@@ -7,6 +7,7 @@ import {
 	Folder,
 	Image,
 	Keyboard,
+	Paintbrush,
 	Palette,
 	Puzzle,
 	RotateCcw,
@@ -32,6 +33,7 @@ import {
 	choices,
 	combo,
 	defaults,
+	glassState,
 	importPrefs,
 	ranges,
 	shortcutError,
@@ -39,26 +41,90 @@ import {
 	type Prefs,
 	transparency,
 } from "./state";
-import { allThemes, seasonalThemeId, themeFor } from "./themes";
+import {
+	allThemes,
+	seasonalThemeId,
+	themeCategories,
+	themeCategory,
+	themeFor,
+} from "./themes";
 import {
 	AccentPicker,
+	GlassModes,
 	ThemeExtensionsPanel,
 	ThemePicker,
 	WallpaperPicker,
 } from "./ThemePicker";
 
 type Field = [keyof Prefs, string, string];
+const glassFields: Field[] = [
+	["surfaceOpacity", "Window opacity", "Editor, console and panels"],
+	["bgBlur", "Wallpaper blur", "Soften the background image"],
+	["opacity", "Menu opacity", "Pop-ups and notifications"],
+	["blur", "Menu blur", "Behind menus and overlays"],
+];
 const sections: Record<string, Record<string, Field[]>> = {
-	Appearance: {
+	Themes: {
 		Colors: [
-			["theme", "Color theme", "Light, dark, holiday and custom themes"],
+			["theme", "Color theme", "Light, dark, live, holiday and custom themes"],
 			["accent", "Accent color", "Highlights, selection and cursor"],
+		],
+	},
+	Appearance: {
+		"Motion & texture": [
+			[
+				"animPreset",
+				"UI animations",
+				"Choose how menus, tabs and panels move.",
+			],
+			[
+				"filmGrain",
+				"Film grain",
+				"Add a fine, static texture across the window.",
+			],
+			[
+				"grainStrength",
+				"Grain strength",
+				"Adjust the visibility of the texture.",
+			],
+			["liveEffects", "Live backgrounds", "Animate scenes in Live themes."],
+			[
+				"liveStrength",
+				"Scene intensity",
+				"Adjust how strongly the scene shows through.",
+			],
 		],
 		Layout: [
 			[
 				"scale",
-				"UI scale",
+				"Interface zoom",
 				"Resize the interface when you release the slider.",
+			],
+			[
+				"menuBar",
+				"Show menu bar",
+				"File, Edit, View and Run in the title bar.",
+			],
+			["tabWidth", "Tab width", "Set the maximum width of each script tab."],
+			[
+				"tabClose",
+				"Tab close button",
+				"Unsaved changes always keep their dot.",
+			],
+			[
+				"sidebarSide",
+				"Sidebar position",
+				"Place the Explorer on the left or right.",
+			],
+			[
+				"statusBar",
+				"Status bar",
+				"Show language, indentation and cursor position under each editor.",
+			],
+			[
+				"shortcutHints",
+				"Shortcut hints",
+				"Show shortcuts when no scripts are open.",
 			],
 			["compactChrome", "Compact layout", "Use shorter toolbars and tabs."],
 			[
@@ -68,36 +134,14 @@ const sections: Record<string, Record<string, Field[]>> = {
 			],
 			["radius", "Corner radius", "Round the corners of controls and panels."],
 		],
-		"Menus & overlays": [
-			[
-				"opacity",
-				"Overlay opacity",
-				"Adjust menus, pop-ups and notifications.",
-			],
-			[
-				"blur",
-				"Glass blur",
-				"Blur behind menus and supported desktop windows.",
-			],
-		],
 	},
 	Background: {
 		Wallpaper: [
-			[
-				"surfaceOpacity",
-				"Surface opacity",
-				"Lower it to reveal the desktop or wallpaper.",
-			],
 			["bgFit", "Image fit", "Choose how an image or GIF fills the window."],
 			[
 				"bgOpacity",
 				"Wallpaper opacity",
 				"Adjust the visibility of the background.",
-			],
-			[
-				"bgBlur",
-				"Wallpaper blur",
-				"Soften the background without blurring menus.",
 			],
 			["bgDim", "Wallpaper tint", "Tone down a busy background."],
 		],
@@ -122,10 +166,11 @@ const sections: Record<string, Record<string, Field[]>> = {
 	"Custom themes": {},
 	General: {
 		Startup: [
+			["showHome", "Show Home at start", "Open Home when Relapse starts."],
 			[
 				"restore",
 				"Restore workspace",
-				"Start on Home with your saved tabs and panel layout ready to resume.",
+				"Restore your saved tabs and panel layout.",
 			],
 			[
 				"splash",
@@ -270,11 +315,6 @@ const sections: Record<string, Record<string, Field[]>> = {
 				"Disable transitions, blinking and particles.",
 			],
 			[
-				"animPreset",
-				"UI animations",
-				"Choose a transition style or turn animations off.",
-			],
-			[
 				"perfMode",
 				"Performance mode",
 				"Pause effects, minimap and sticky scroll. Check code less often.",
@@ -294,11 +334,13 @@ const sections: Record<string, Record<string, Field[]>> = {
 };
 
 const navGroups: Record<string, string> = {
-	Appearance: "Personalize",
+	Themes: "Personalize",
 	General: "Workspace",
 	Accessibility: "System",
 };
 const choiceLabels: Record<string, string> = {
+	hover: "On hover",
+	bouncy: "Springy",
 	delay: "After 1 second",
 	blur: "On focus change",
 	"line-thin": "Thin line",
@@ -310,7 +352,8 @@ function optionLabel(value: string) {
 }
 
 const sectionIcons: Record<string, typeof Palette> = {
-	Appearance: Palette,
+	Themes: Palette,
+	Appearance: Paintbrush,
 	Background: Image,
 	"Custom themes": Sparkles,
 	"Editor profiles": BookMarked,
@@ -421,6 +464,8 @@ function SettingSlider({
 
 	const unit =
 		scale ||
+		id === "grainStrength" ||
+		id === "liveStrength" ||
 		id === "opacity" ||
 		id === "surfaceOpacity" ||
 		id === "bgOpacity" ||
@@ -428,7 +473,8 @@ function SettingSlider({
 			? "%"
 			: id === "lintDelay"
 				? " ms"
-				: id === "blur" ||
+				: id === "tabWidth" ||
+						id === "blur" ||
 						id === "bgBlur" ||
 						id === "size" ||
 						id === "lineHeight" ||
@@ -545,6 +591,18 @@ function SettingSlider({
 }
 
 function inactiveReason(key: keyof Prefs, p: Prefs) {
+	if (key === "blur" && p.opacity === 100) return "Lower menu opacity first.";
+	if (key === "bgBlur" && glassState(p).wallpaper && p.surfaceOpacity === 100)
+		return "Lower window opacity first.";
+	if (key === "grainStrength" && !p.filmGrain)
+		return "Turn on film grain first.";
+	if (key === "liveStrength" && !p.liveEffects)
+		return "Turn on live backgrounds first.";
+	if (
+		(key === "liveEffects" || key === "liveStrength") &&
+		(!p.motion || p.reduce || p.perfMode)
+	)
+		return "Paused by motion or performance settings.";
 	if (
 		p.perfMode &&
 		[
@@ -576,7 +634,7 @@ function inactiveReason(key: keyof Prefs, p: Prefs) {
 		!p.motion &&
 		["holidayFx", "holidayIntensity", "smoothCaret", "tabMotion"].includes(key)
 	)
-		return "Turn on UI animations in Accessibility first.";
+		return "Turn on UI animations in Appearance first.";
 	if (!p.holidayFx && key === "holidayIntensity")
 		return "Turn on holiday effects first.";
 	if (!p.lint && key === "lintDelay") return "Turn on linting first.";
@@ -584,7 +642,7 @@ function inactiveReason(key: keyof Prefs, p: Prefs) {
 		return "Choose Image / GIF in Background first.";
 	if (
 		["bgBlur", "bgOpacity", "bgDim"].includes(key) &&
-		["none", "desktop"].includes(p.bgMode)
+		!glassState(p).wallpaper
 	)
 		return "Choose a wallpaper in Background first.";
 	return "";
@@ -788,6 +846,7 @@ function SettingsBackup({
 
 export const Settings = memo(function Settings({
 	p,
+	desktopBlurAvailable,
 	initialSection,
 	backLabel,
 	saveStatus,
@@ -802,6 +861,7 @@ export const Settings = memo(function Settings({
 	onOpenRelapseDir,
 }: {
 	p: Prefs;
+	desktopBlurAvailable: boolean | null;
 	saveStatus: string;
 	initialSection?: string;
 	backLabel: string;
@@ -815,7 +875,7 @@ export const Settings = memo(function Settings({
 	notify: (msg: string, kind?: string) => void;
 	onOpenRelapseDir?: (kind: "workspace" | "autoexec") => void;
 }) {
-	const [section, select] = useState(initialSection ?? "Appearance"),
+	const [section, select] = useState(initialSection ?? "Themes"),
 		[query, search] = useState(""),
 		[capture, record] = useState(""),
 		[error, fail] = useState("");
@@ -862,6 +922,9 @@ export const Settings = memo(function Settings({
 		searchRef.current?.focus();
 	}
 	const seasonal = themeFor(seasonalThemeId());
+	const showWallpaperBlur =
+		glassState(p).wallpaper ||
+		(filter && matches("Background wallpaper blur bgBlur"));
 
 	return (
 		<div className="settings sheet row">
@@ -927,9 +990,11 @@ export const Settings = memo(function Settings({
 						.filter(([s]) => filter || s === section)
 						.map(([s, fields]) => {
 							const themeHits =
-								s === "Appearance" && filter
+								s === "Themes" && filter
 									? allThemes(p.customThemes).filter((t) =>
-											matches(`theme ${t.name} ${t.category}`),
+											matches(
+												`themes ${t.name} ${t.category} ${themeCategories[themeCategory(t)]}`,
+											),
 										)
 									: [];
 							const groups = Object.entries(fields)
@@ -953,7 +1018,6 @@ export const Settings = memo(function Settings({
 												title,
 												desc,
 												choices[key]?.map(optionLabel).join(" "),
-												key === "surfaceOpacity" ? "transparency" : "",
 											].join(" "),
 										);
 									}),
@@ -975,7 +1039,11 @@ export const Settings = memo(function Settings({
 								matches(
 									"Files & saving workspace default script folder choose folder starter",
 								);
-							const showProfiles = s === "Editor profiles" && matches("Editor profiles save current settings snapshot apply update layout");
+							const showProfiles =
+								s === "Editor profiles" &&
+								matches(
+									"Editor profiles save current settings snapshot apply update layout",
+								);
 							const showHistory =
 								s === "Files & saving" &&
 								matches("Files & saving recent history clear history");
@@ -992,6 +1060,12 @@ export const Settings = memo(function Settings({
 								matches(
 									"Background mode Wallpaper Image GIF Holiday Preset solid desktop upload url",
 								);
+							const showGlass =
+								(s === "Background" && !filter) ||
+								(s === "Themes" &&
+									matches(
+										`Themes appearance background glass transparency solid transparent clear frosted desktop surface opacity overlay ${glassFields.flat().join(" ")}`,
+									));
 							const showSeasonal =
 								s === "Background" &&
 								seasonal.holiday &&
@@ -999,7 +1073,7 @@ export const Settings = memo(function Settings({
 							const showExt =
 								s === "Custom themes" &&
 								matches(
-									"Extensions create custom themes JSON import export VS Code",
+									"Extensions create custom themes JSON import export VS Code syntax colors keywords variables numbers comments functions muted text selection types properties constants built-ins strings",
 								);
 							const plugins =
 								s === "Plugins"
@@ -1023,6 +1097,7 @@ export const Settings = memo(function Settings({
 								!showReset &&
 								!showSeasonal &&
 								!showBgPicker &&
+								!showGlass &&
 								!showExt &&
 								!plugins.length &&
 								!showRelapse
@@ -1036,6 +1111,27 @@ export const Settings = memo(function Settings({
 
 									{showBgPicker && (
 										<WallpaperPicker p={p} set={set} notify={notify} />
+									)}
+									{showGlass && (
+										<div className="glassPanel">
+											<GlassModes
+												p={p}
+												set={set}
+												desktopBlurAvailable={desktopBlurAvailable}
+											/>
+											<div className="glassControls">
+												{glassFields.map((field) =>
+													field[0] !== "bgBlur" || showWallpaperBlur ? (
+														<SettingRow
+															key={field[0]}
+															field={field}
+															p={p}
+															set={set}
+														/>
+													) : null,
+												)}
+											</div>
+										</div>
 									)}
 
 									{showExt && (

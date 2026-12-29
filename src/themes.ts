@@ -4,8 +4,13 @@ export type HolidayKind =
 export type ThemeDef = {
 	id: string;
 	name: string;
-	category: "light" | "dark" | "holiday" | "custom";
-	/** Which dark section of the gallery the theme belongs to. */
+	category: "light" | "dark" | "holiday" | "live" | "custom";
+	scene?: Scene;
+	selection?: string;
+	types?: string;
+	properties?: string;
+	constants?: string;
+	/** Optional palette tone for exported themes. */
 	tone?: "black" | "cool" | "warm" | "vivid";
 	light?: boolean;
 	holiday?: HolidayKind;
@@ -21,6 +26,152 @@ export type ThemeDef = {
 	/** [keyword, callable, string, builtin, number, comment, identifier] without leading # */
 	tokens: [string, string, string, string, string, string, string];
 };
+
+export const scenes = [
+	"Bloom",
+	"Aurora",
+	"Mainframe",
+	"Nebula",
+	"Inferno",
+	"Arctic",
+	"Synthwave",
+	"Deep Tide",
+	"Firefly",
+	"Monsoon",
+	"Lattice",
+	"Sakura",
+	"Still Water",
+] as const;
+export type Scene = (typeof scenes)[number];
+
+// Scene palettes share contrast ratios and use the accent for highlights.
+function live(
+	scene: Scene,
+	bg: string,
+	bar: string,
+	accent: string,
+	keyword: string,
+	strings: string,
+	builtin: string,
+): ThemeDef {
+	const mix = (amount: number, target = accent) =>
+		"#" +
+		[1, 3, 5]
+			.map((i) => {
+				const base = parseInt(bg.slice(i, i + 2), 16);
+				return Math.round(
+					base + (parseInt(target.slice(i, i + 2), 16) - base) * amount,
+				)
+					.toString(16)
+					.padStart(2, "0");
+			})
+			.join("");
+	const fg = mix(0.84, "#f6f7ff");
+	return {
+		id: "Live" + scene.replaceAll(" ", ""),
+		name: scene,
+		category: "live",
+		scene,
+		bg,
+		bar,
+		accent,
+		fg,
+		panel: mix(0.055),
+		hover: mix(0.11),
+		edge: mix(0.17),
+		muted: mix(0.62, "#e4ebfc"),
+		bright: "#f8faff",
+		tokens: [
+			keyword,
+			accent.slice(1),
+			strings,
+			builtin,
+			keyword,
+			mix(0.53, "#cdd7ed").slice(1),
+			fg.slice(1),
+		],
+	};
+}
+
+const sceneThemes = [
+	live("Bloom", "#190f18", "#130c13", "#f6a6c3", "ec84a9", "fcd1ad", "bba8ff"),
+	live("Aurora", "#0d1627", "#0a1120", "#81cdff", "ab9ffd", "e9c688", "70e4ce"),
+	live(
+		"Mainframe",
+		"#06100c",
+		"#050c09",
+		"#64e9a0",
+		"4ceb8e",
+		"d3ea82",
+		"90f7d8",
+	),
+	live("Nebula", "#100e20", "#0d0a19", "#b3a1ff", "e19ce3", "f4cf98", "8dbffa"),
+	live(
+		"Inferno",
+		"#190f0e",
+		"#130b0a",
+		"#ffa462",
+		"ff845d",
+		"ffda89",
+		"ffb39e",
+	),
+	live("Arctic", "#121c28", "#0e1720", "#a5dbff", "98bcf8", "f9ddad", "8bdcd9"),
+	live(
+		"Synthwave",
+		"#180d2a",
+		"#11091f",
+		"#fa7dcc",
+		"e784ff",
+		"ffc27a",
+		"72e7f8",
+	),
+	live(
+		"Deep Tide",
+		"#0a1824",
+		"#07121b",
+		"#58cddd",
+		"7ebcfa",
+		"e4c590",
+		"8be5d8",
+	),
+	live(
+		"Firefly",
+		"#0e1512",
+		"#09100d",
+		"#bfde79",
+		"95d68b",
+		"f3d188",
+		"8edccb",
+	),
+	live(
+		"Monsoon",
+		"#131821",
+		"#0e121a",
+		"#9abadf",
+		"a1a4e5",
+		"e9be98",
+		"92cdcb",
+	),
+	live(
+		"Lattice",
+		"#0b1020",
+		"#080b17",
+		"#7cbcff",
+		"a798eb",
+		"f5c986",
+		"86dddb",
+	),
+	live("Sakura", "#1b101b", "#140c14", "#ffadcf", "eb90b1", "f0c798", "b59af4"),
+	live(
+		"Still Water",
+		"#09191a",
+		"#071213",
+		"#7bddd2",
+		"91cfce",
+		"edd196",
+		"7fb8e6",
+	),
+];
 
 export const themes: ThemeDef[] = [
 	// ── Light themes ──────────────────────────────────────────────────────────
@@ -367,15 +518,15 @@ export const themes: ThemeDef[] = [
 		name: "Relapse",
 		category: "dark",
 		tone: "black",
-		accent: "#e4e6eb",
-		bg: "#17181b",
-		bar: "#131416",
-		panel: "#1e2023",
-		edge: "#2f3136",
-		hover: "#26282c",
-		muted: "#989eaa",
-		fg: "#dcdfe4",
-		bright: "#fefefe",
+		accent: "#ff6383",
+		bg: "#161616",
+		bar: "#121212",
+		panel: "#1d1d1e",
+		edge: "#29292a",
+		hover: "#272729",
+		muted: "#929295",
+		fg: "#c3c3c5",
+		bright: "#f3f3f4",
 		tokens: [
 			"fefefe",
 			"c9d3e6",
@@ -628,7 +779,7 @@ export const themes: ThemeDef[] = [
 	},
 	{
 		id: "Synthwave",
-		name: "Synthwave",
+		name: "Synthwave Classic",
 		category: "dark",
 		tone: "vivid",
 		accent: "#ff7edb",
@@ -870,6 +1021,31 @@ export const themes: ThemeDef[] = [
 			"e6e7f0",
 		],
 	},
+	{
+		id: "Studio",
+		name: "Relapse Dark",
+		category: "dark",
+		tone: "black",
+		accent: "#91d2f5",
+		bg: "#1b1b1d",
+		bar: "#161618",
+		panel: "#202023",
+		edge: "#323236",
+		hover: "#2b2b2f",
+		muted: "#a1a1aa",
+		fg: "#dedee3",
+		bright: "#fafaff",
+		tokens: [
+			"c79ad7",
+			"e7d999",
+			"e3a989",
+			"78cce5",
+			"a8d5ac",
+			"87958c",
+			"bcdbf5",
+		],
+	},
+	...sceneThemes,
 ];
 
 export const accents = [
@@ -962,23 +1138,29 @@ export const wallpapers: WallpaperPreset[] = [
 	},
 ];
 
-/** The gallery and quick picker both list themes in this order. */
-const sections: [string, string, (t: ThemeDef) => boolean][] = [
-	["dark", "Black & gray", (t) => t.category === "dark" && t.tone === "black"],
-	["dark", "Cool dark", (t) => t.category === "dark" && t.tone === "cool"],
-	["dark", "Warm dark", (t) => t.category === "dark" && t.tone === "warm"],
-	["dark", "Vivid dark", (t) => t.category === "dark" && t.tone === "vivid"],
-	["light", "Light", (t) => t.category === "light"],
-	["holiday", "Holiday", (t) => t.category === "holiday"],
-	["custom", "Custom", (t) => t.category === "custom"],
-];
+export const themeCategories = {
+	dark: "Dark",
+	light: "Light",
+	holiday: "Holidays",
+	live: "Live themes",
+} as const;
 
-export function themeSections(custom: ThemeDef[] = [], kind = "all") {
-	const all = allThemes(custom);
-	return sections
-		.filter(([group]) => kind === "all" || kind === group)
-		.map(([, title, belongs]) => ({ title, themes: all.filter(belongs) }))
-		.filter((section) => section.themes.length > 0);
+export type ThemeCategory = keyof typeof themeCategories;
+
+// Keep custom ownership separate from how a palette is displayed.
+export function themeCategory(t: ThemeDef): ThemeCategory {
+	if (t.category !== "custom") return t.category;
+	if (t.scene) return "live";
+	if (t.holiday && t.holiday !== "none") return "holiday";
+	return t.light ? "light" : "dark";
+}
+
+export function themeSections(palettes: ThemeDef[]) {
+	return (Object.keys(themeCategories) as ThemeCategory[]).map((id) => ({
+		id,
+		title: themeCategories[id],
+		themes: palettes.filter((t) => themeCategory(t) === id),
+	}));
 }
 
 export function allThemes(custom: ThemeDef[] = []): ThemeDef[] {
@@ -1108,6 +1290,13 @@ export function parseThemeExtension(raw: string): ThemeDef {
 		id,
 		name,
 		category: "custom",
+		scene: scenes.includes(obj.scene) ? obj.scene : undefined,
+		selection:
+			pickHex(obj.selection || c["editor.selectionBackground"], "") ||
+			undefined,
+		types: pickHex(obj.types, "") || undefined,
+		properties: pickHex(obj.properties, "") || undefined,
+		constants: pickHex(obj.constants, "") || undefined,
 		light,
 		holiday: [
 			"none",
@@ -1157,6 +1346,7 @@ export type SurfaceConfig = {
 	reduce: boolean;
 	perfMode: boolean;
 	hasBackdrop: boolean;
+	live: boolean;
 };
 
 const animCurves: Record<string, [string, string, string]> = {
@@ -1175,8 +1365,13 @@ export function surface(
 	const light = !!theme.light;
 	const hasBackdrop = !!cfg?.hasBackdrop;
 	const perf = !!cfg?.perfMode;
-	// A solid window must paint every surface, including the thinner chrome.
-	const sAlpha = hasBackdrop ? (cfg?.surfaceOpacity ?? 88) : 100;
+	const windowAlpha = hasBackdrop ? (cfg?.surfaceOpacity ?? 88) : 100;
+	// Leave room for animation between two coats of the theme color. Their
+	// combined opacity must match the slider, even just below 100%.
+	const sAlpha = cfg?.live ? windowAlpha * 0.68 : windowAlpha;
+	const liveBase = cfg?.live
+		? hexWithAlpha(theme.bg, ((windowAlpha - sAlpha) * 100) / (100 - sAlpha))
+		: "transparent";
 	const barAlpha = sAlpha < 100 ? Math.max(10, sAlpha - 4) : 100;
 	const blurPx = perf ? 0 : (cfg?.blur ?? 14);
 	const radius = cfg?.radius ?? 8;
@@ -1199,6 +1394,7 @@ export function surface(
 		"--ink": accentInk(theme, accent),
 		"--tint": `color-mix(in srgb, ${accent} ${light ? 11 : 15}%, transparent)`,
 		"--surface-alpha": sAlpha + "%",
+		"--live-base": liveBase,
 		"--bar-alpha": barAlpha + "%",
 		"--bg-surface":
 			sAlpha < 100

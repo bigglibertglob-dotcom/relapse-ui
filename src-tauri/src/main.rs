@@ -3,6 +3,7 @@
 mod frost;
 mod plugins;
 mod relapse;
+mod launchers;
 mod roblox;
 mod scripts;
 use std::{
@@ -84,6 +85,11 @@ async fn choose(
     }
     let selected = if kind == "folder" {
         picker.blocking_pick_folder()
+    } else if kind == "exportLog" {
+        picker
+            .add_filter("Text log", &["txt"])
+            .set_file_name(name)
+            .blocking_save_file()
     } else {
         let f = picker.add_filter("Lua, Luau and text", &["lua", "luau", "txt"]);
         if kind == "save" {
@@ -96,8 +102,8 @@ async fn choose(
         return Ok(None);
     };
     let mut p = file.into_path().map_err(error)?;
-    if kind == "save" && p.extension().is_none() {
-        p.set_extension("luau");
+    if matches!(kind.as_str(), "save" | "exportLog") && p.extension().is_none() {
+        p.set_extension(if kind == "exportLog" { "txt" } else { "luau" });
         if p.exists() {
             return Err("File already exists. Choose its full name to confirm replacement.".into());
         }
@@ -114,6 +120,13 @@ async fn choose(
             .map_err(error)?
             .join(p.file_name().ok_or("Missing name")?)
     };
+    if kind == "exportLog"
+        && !p
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("txt"))
+    {
+        return Err("Choose a .txt file for the console export.".into());
+    }
     grant_path(&app, &p)?;
     Ok(Some(p))
 }
@@ -329,6 +342,8 @@ fn main() {
             relapse::relapse_profile_rename,
             relapse::relapse_profile_delete,
             relapse::relapse_launch,
+            launchers::running_launchers,
+            launchers::stop_launchers,
             relapse::relapse_autoexec_list,
             relapse::relapse_autoexec_write,
             relapse::relapse_autoexec_remove,

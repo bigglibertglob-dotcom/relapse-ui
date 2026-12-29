@@ -1,0 +1,229 @@
+.liveBackdrop,
+.filmGrain {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+.liveBackdrop {
+	z-index: 1;
+	background: var(--live-base);
+}
+.liveScene {
+	display: block;
+	width: 100%;
+	height: 100%;
+}
+.filmGrain {
+	z-index: 15;
+}
+.topbar .brand b {
+	white-space: nowrap;
+}
+.betaBadge {
+	display: inline-block;
+	vertical-align: 2px;
+	padding: 2px 5px;
+	margin-left: 3px;
+	color: var(--ink);
+	background: var(--tint);
+	font-size: 9px;
+	font-weight: 700;
+	letter-spacing: 0.65px;
+	border-radius: var(--radius-sm);
+}
+.topbar .titleMenus {
+	flex: none;
+	margin-right: 7px;
+}
+main .titleMenus button {
+	font-size: 12px;
+	padding-inline: 7px;
+	color: var(--fg);
+}
+.titleDropdown {
+	top: calc(var(--top) - 4px);
+	max-height: calc(100% - var(--top) - 8px);
+	width: 264px;
+}
+main .titleDropdown button {
+	justify-content: space-between;
+}
+.titleDropdown kbd,
+.shortcutHints kbd {
+	font:
+		11px Inter,
+		sans-serif;
+	color: var(--muted);
+}
+main[data-sidebar="right"] .body {
+	flex-direction: row-reverse;
+}
+main[data-sidebar="right"] aside.sidebar {
+	border-right: 0;
+	border-left: 1px solid var(--edge);
+}
+main[data-sidebar="right"] .vertical {
+	right: auto;
+	left: -2px;
+}
+.workspace .tab {
+	width: var(--tab-width);
+}
+.workspace .tab button:first-child {
+	flex: 1;
+	min-width: 0;
+	max-width: none;
+	justify-content: flex-start;
+}
+.workspace .tab button:first-child span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.workspace .tab button:nth-child(2) {
+	flex: none;
+}
+main[data-close="hover"]
+	.workspace
+	.tab:not(:hover, :focus-within)
+	button:nth-child(2):not(.dirty) {
+	opacity: 0;
+}
+main[data-close="always"] .workspace .tab button:nth-child(2) {
+	opacity: 1;
+}
+main[data-close="hidden"] .workspace .tab button:nth-child(2) {
+	display: none;
+}
+main[data-close="hidden"] .tab:has(.dirty)::after {
+	content: "";
+	width: 6px;
+	height: 6px;
+	margin-inline: 8px;
+	background: var(--ink);
+	border-radius: 50%;
+}
+.workspace .paneFoot[hidden] {
+	display: none;
+}
+main .paneFoot .statusIssues {
+	height: 100%;
+	gap: 4px;
+	padding: 0 4px;
+	font-size: 11px;
+}
+.paneFoot .statusIssues svg {
+	width: 12px;
+	height: 12px;
+}
+main .shortcutHints button {
+	display: flex;
+	width: 250px;
+	justify-content: space-between;
+	margin: 3px 0;
+}
+.themeSection .themeGrid {
+	grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+	gap: 8px;
+}
+main .themeSection .themeGrid .themeChip {
+	position: relative;
+	height: 66px;
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	overflow: hidden;
+	text-align: left;
+	padding: 0;
+	gap: 0;
+}
+.themeSection .themeChip span {
+	padding: 7px 10px;
+}
+.themeSection .themeChip i {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	gap: 7px;
+	height: 34px;
+	width: 100%;
+	border: none;
+	border-radius: 0;
+	padding: 0;
+}
+.themeSection .themeChip i b {
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+}
+.themeSection .themeChip .themeCheck {
+	position: absolute;
+	right: 8px;
+	bottom: 7px;
+}
+.quickThemes .themeChip i b:nth-child(n + 4) {
+	display: none;
+}
+.quickPop.sheet {
+	width: min(370px, 94vw);
+}
+.themeChip span {
+	text-overflow: ellipsis;
+	overflow: hidden;
+	white-space: nowrap;
+}
+@container (max-width: 1320px) {
+	.topbar:has(.titleMenus) .commandMini {
+		width: auto;
+	}
+	.topbar:has(.titleMenus) .commandMini span {
+		display: none;
+	}
+}
+@container (max-width: 1120px) {
+	.topbar:has(.titleMenus) .navCluster button:not(.selected) span {
+		display: none;
+	}
+	.topbar:has(.titleMenus) .commandMini kbd {
+		display: none;
+	}
+}
+@container (max-width: 980px) {
+	.topbar:has(.titleMenus) .navCluster button span {
+		display: none;
+	}
+	.topbar:has(.titleMenus) .betaBadge {
+		display: none;
+	}
+}
+@container (max-width: 805px) {
+	.topbar .navCluster button span,
+	.topbar .brand b {
+		display: none;
+	}
+}
+.topbar .commandMini kbd {
+	max-width: 104px;
+	flex: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.liveScene {
+		animation: themeReveal 420ms cubic-bezier(0.23, 0.75, 0.27, 1) both;
+	}
+	main:not(.still)
+		:is(.document, .topbar, .sidebar, .subbar, .paneFoot, .output, .actions) {
+		transition:
+			background-color var(--dur-med) var(--ease),
+			border-color var(--dur-med) var(--ease);
+	}
+}
+@keyframes themeReveal {
+	from {
+		clip-path: circle(0% at center);
+	}
+	to {
+		clip-path: circle(73% at center);
+	}
+}

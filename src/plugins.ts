@@ -452,7 +452,7 @@ end
 type Span = { kind: "string" | "comment"; start: number; end: number };
 
 /** Find strings and comments, including [[ ]] and [=[ ]=] forms. */
-function literals(source: string): Span[] {
+export function literals(source: string): Span[] {
 	const spans: Span[] = [];
 	const long = /\[(=*)\[/y;
 	const longEnd = (at: number) => {

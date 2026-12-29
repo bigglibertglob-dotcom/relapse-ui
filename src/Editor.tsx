@@ -1,5 +1,8 @@
 import * as m from "monaco-editor/esm/vs/editor/editor.api";
 import "monaco-editor/esm/vs/editor/editor.all";
+import "monaco-editor/esm/vs/editor/standalone/browser/quickAccess/standaloneGotoLineQuickAccess.js";
+import "monaco-editor/esm/vs/editor/standalone/browser/quickAccess/standaloneGotoSymbolQuickAccess.js";
+import { memberSuggestions, symbolsIn } from "./luauTools";
 import Worker from "monaco-editor/esm/vs/editor/editor.worker?worker";
 import { memo, useEffect, useRef, useState } from "react";
 import type { Doc, Issue, Prefs } from "./state";
@@ -38,6 +41,13 @@ m.languages.setMonarchTokensProvider("luau", {
 			[/\[\[/, "string", "@long"],
 			[/"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|`[^`]*`?/, "string"],
 			[/0[xX][\da-fA-F_]+|0[bB][01_]+|\d[\d_]*(?:\.\d+)?/, "number"],
+			[/(\.)([a-zA-Z_]\w*)(?=\s*\()/, ["delimiter", "callable"]],
+			[/(\.)([a-zA-Z_]\w*)/, ["delimiter", "property"]],
+			[/\b[A-Z][A-Z_0-9]+\b/, "constant"],
+			[
+				/\b(?:number|string|boolean|any|never|unknown|Vector[23]|CFrame|UDim2|Color3|Instance|Player|Model)\b/,
+				"type",
+			],
 			[
 				/[a-zA-Z_]\w*(?=\s*\()/,
 				{ cases: { "@keywords": "keyword", "@default": "callable" } },
@@ -78,10 +88,53 @@ const snippets: Record<string, string> = {
 	pcall: "local ok, err = pcall(function()\n\t$0\nend)",
 };
 
+m.languages.registerDocumentSymbolProvider("luau", {
+	provideDocumentSymbols(model) {
+		if (model.getValueLength() > 500000) return [];
+		return symbolsIn(model.getValue()).map(({ name, kind, line, column }) => {
+			const range = new m.Range(line, column, line, column + name.length);
+			return {
+				name,
+				detail: kind === "Class" ? "type" : kind.toLowerCase(),
+				kind: m.languages.SymbolKind[kind],
+				tags: [],
+				range,
+				selectionRange: range,
+			};
+		});
+	},
+});
+
 m.languages.registerCompletionItemProvider("luau", {
 	triggerCharacters: [":", "."],
 	provideCompletionItems(model, pos) {
 		const word = model.getWordUntilPosition(pos);
+		const row = model.getLineContent(pos.lineNumber);
+		const members = memberSuggestions(row.slice(0, word.startColumn - 1));
+		const range = new m.Range(
+			pos.lineNumber,
+			word.startColumn,
+			pos.lineNumber,
+			model.getWordAtPosition(pos)?.endColumn ?? pos.column,
+		);
+		if (members.length)
+			return {
+				suggestions: members.map(
+					([label, signature, snippet, documentation], index) => ({
+						label,
+						detail: label + signature,
+						documentation,
+						kind: m.languages.CompletionItemKind.Method,
+						insertText: /^\s*\(/.test(row.slice(range.endColumn - 1))
+							? label
+							: snippet,
+						insertTextRules:
+							m.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+						sortText: String(index).padStart(2, "0"),
+						range,
+					}),
+				),
+			};
 		return {
 			suggestions: [
 				...Object.keys(snippets),
@@ -96,12 +149,7 @@ m.languages.registerCompletionItemProvider("luau", {
 				insertText: snippets[label] || label,
 				insertTextRules:
 					m.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-				range: new m.Range(
-					pos.lineNumber,
-					word.startColumn,
-					pos.lineNumber,
-					pos.column,
-				),
+				range,
 			})),
 		};
 	},
@@ -123,7 +171,12 @@ function applyMonacoTheme(
 ) {
 	const light = !!theme.light;
 	const ink = accentInk(theme, accent);
-	const colors = theme.tokens;
+	const colors = [
+		...theme.tokens,
+		theme.types?.slice(1) ?? theme.tokens[3],
+		theme.properties?.slice(1) ?? theme.tokens[6],
+		theme.constants?.slice(1) ?? theme.tokens[4],
+	];
 	const bg = transparentCanvas ? "#00000000" : theme.bg;
 	const lineHighlight = transparentCanvas
 		? hexWithAlpha(theme.hover, 42)
@@ -148,6 +201,9 @@ function applyMonacoTheme(
 						"number",
 						"comment",
 						"identifier",
+						"type",
+						"property",
+						"constant",
 					].map((token, i) => ({
 						token,
 						foreground: contrast && i === 5 ? theme.fg.slice(1) : colors[i],
@@ -166,11 +222,29 @@ function applyMonacoTheme(
 				? theme.muted
 				: hexWithAlpha(theme.edge, 75),
 			"editorIndentGuide.activeBackground1": hexWithAlpha(accent, 65),
-			"editor.selectionBackground": hexWithAlpha(accent, light ? 22 : 30),
-			"editor.inactiveSelectionBackground": hexWithAlpha(accent, 14),
+			"editor.selectionBackground": hexWithAlpha(
+				theme.selection ?? accent,
+				light ? 22 : 30,
+			),
+			"editor.inactiveSelectionBackground": hexWithAlpha(
+				theme.selection ?? accent,
+				14,
+			),
 			"editorCursor.foreground": ink,
 			"editorWidget.background": theme.panel,
 			"editorWidget.border": theme.edge,
+			"quickInput.background": theme.panel,
+			"quickInput.foreground": theme.fg,
+			"quickInputList.focusBackground": theme.hover,
+			"quickInputList.focusForeground": theme.bright ?? theme.fg,
+			"input.background": theme.bg,
+			"input.foreground": theme.fg,
+			"input.border": theme.edge,
+			"list.highlightForeground": ink,
+			"editorSuggestWidget.background": theme.panel,
+			"editorSuggestWidget.border": theme.edge,
+			"editorSuggestWidget.selectedBackground": theme.hover,
+			"editorSuggestWidget.highlightForeground": ink,
 			"minimap.background": bg,
 			"scrollbarSlider.background": hexWithAlpha(theme.muted, 24),
 			"scrollbarSlider.hoverBackground": hexWithAlpha(theme.muted, 42),
@@ -266,6 +340,18 @@ type Props = {
 	onBlurSave?: () => void;
 };
 
+function cursorLabel(editor: m.editor.IStandaloneCodeEditor) {
+	const pos = editor.getPosition();
+	if (!pos) return "";
+	const sels = editor.getSelections() ?? [];
+	const count = sels.reduce(
+		(sum, sel) => sum + (editor.getModel()?.getValueLengthInRange(sel) ?? 0),
+		0,
+	);
+	const extra = sels.length > 1 ? ` · ${sels.length} cursors` : "";
+	return `Ln ${pos.lineNumber}, Col ${pos.column}${extra}${count ? " · " + count + " selected" : ""}`;
+}
+
 export const Editor = memo(function Editor(props: Props) {
 	const ref = useRef<HTMLDivElement>(null),
 		ed = useRef<m.editor.IStandaloneCodeEditor | null>(null),
@@ -291,10 +377,12 @@ export const Editor = memo(function Editor(props: Props) {
 			largeFileOptimizations: true,
 		});
 		ed.current = editor;
-		const reportCursor = () => {
-			const pos = editor.getPosition();
-			if (pos) live.current.cursor(`Ln ${pos.lineNumber}, Col ${pos.column}`);
-		};
+		editor.addCommand(
+			m.KeyMod.CtrlCmd | m.KeyMod.Alt | m.KeyCode.KeyO,
+			() => editor.getAction("editor.action.quickOutline")?.run(),
+			"editorLangId == luau",
+		);
+		const reportCursor = () => live.current.cursor(cursorLabel(editor));
 		editor.onDidFocusEditorText(() => {
 			live.current.focus(editor);
 			reportCursor();
@@ -302,7 +390,7 @@ export const Editor = memo(function Editor(props: Props) {
 		editor.onDidBlurEditorText(() => {
 			live.current.onBlurSave?.();
 		});
-		editor.onDidChangeCursorPosition(() => {
+		editor.onDidChangeCursorSelection(() => {
 			reportCursor();
 		});
 		editor.onDidChangeModelContent(() => live.current.change());
@@ -324,8 +412,7 @@ export const Editor = memo(function Editor(props: Props) {
 		const md = model(doc);
 		editor.setModel(md);
 		editor.restoreViewState(views.get(md) || null);
-		const pos = editor.getPosition();
-		if (pos) live.current.cursor(`Ln ${pos.lineNumber}, Col ${pos.column}`);
+		live.current.cursor(cursorLabel(editor));
 		if (live.current.selected && !ref.current?.closest("[inert]")) {
 			editor.focus();
 			live.current.focus(editor);
@@ -338,14 +425,18 @@ export const Editor = memo(function Editor(props: Props) {
 	}, [doc.id, primary]);
 
 	useEffect(() => {
-		if (props.selected && !ref.current?.closest("[inert]")) {
-			ed.current?.focus();
+		if (props.selected && ed.current && !ref.current?.closest("[inert]")) {
+			// Home keeps the models mounted while hiding the editor surface.
+			// Measure it before a console link positions the cursor.
+			ed.current.layout();
+			ed.current.focus();
+			live.current.focus(ed.current);
 		}
 	}, [props.selected]);
 
 	useEffect(() => {
 		if (primary) {
-			const transparentCanvas = hasBackdrop && p.surfaceOpacity < 100;
+			const transparentCanvas = hasBackdrop;
 			applyMonacoTheme(
 				theme,
 				p.accent,
@@ -362,7 +453,6 @@ export const Editor = memo(function Editor(props: Props) {
 		p.italicComments,
 		p.syntax,
 		p.contrast,
-		p.surfaceOpacity,
 		hasBackdrop,
 	]);
 

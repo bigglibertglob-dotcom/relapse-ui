@@ -20,7 +20,7 @@ export const confirmAction = (message: string) =>
 
 /** Blurs the windows behind the app. False when the desktop can't. */
 export const frost = (on: boolean) =>
-	native ? invoke<boolean>("frost", { on }) : Promise.resolve(true);
+	native ? invoke<boolean>("frost", { on }) : Promise.resolve(false);
 
 type Library = Record<string, string | null>;
 const starter: Library = {
@@ -365,14 +365,7 @@ export const runtime: Runtime | null = native
 						report.results.find((r) => !r.ok)?.detail || "Execution failed.";
 					throw Error(firstErr);
 				}
-				const okNames = report.results
-					.filter((r) => r.ok)
-					.map((r) => r.profile)
-					.join(", ");
-				if (report.failed > 0) {
-					return `Submitted to ${okNames} (${report.failed} failed)`;
-				}
-				return `Submitted to ${okNames || "Relapse"}`;
+				return "Executed successfully";
 			},
 		}
 	: null;
@@ -554,3 +547,9 @@ export function pickBackground(): Promise<string | null> {
 		input.click();
 	});
 }
+
+export const runningLaunchers = () =>
+	native ? invoke<string[]>("running_launchers") : Promise.resolve<string[]>([]);
+
+export const stopLaunchers = (profiles: string[]) =>
+	invoke<number>("stop_launchers", { profiles });

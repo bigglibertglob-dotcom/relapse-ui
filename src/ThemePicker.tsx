@@ -1,4 +1,5 @@
 import {
+	Blend,
 	Check,
 	ChevronDown,
 	Copy,
@@ -6,18 +7,23 @@ import {
 	ImagePlus,
 	Pipette,
 	Plus,
+	Snowflake,
+	Square,
 	Trash2,
 	Upload,
 	X,
 } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import * as io from "./io";
-import type { Prefs } from "./state";
+import { glassModePatch, glassState, type Prefs } from "./state";
 import {
 	accents,
 	allThemes,
 	parseThemeExtension,
+	scenes,
+	type Scene,
 	type ThemeDef,
+	themeCategory,
 	themeFor,
 	themeSections,
 	wallpapers,
@@ -80,96 +86,100 @@ export function ThemePicker({
 	p,
 	set,
 	results,
-}: Props & { results?: ThemeDef[] }) {
-	const [expanded, expand] = useState(false);
-	const [cat, setCat] = useState("all");
-	const groups = themeSections(p.customThemes, cat);
-	const featured = [
-		"Falcon",
-		"Dark",
-		["Falcon", "Dark"].includes(p.theme) ? "TokyoNight" : p.theme,
-	];
+	quick = false,
+}: Props & { results?: ThemeDef[]; quick?: boolean }) {
+	const active = themeFor(p.theme, p.customThemes);
+	const activeCategory = themeCategory(active);
+	const [category, select] = useState(activeCategory);
+	useLayoutEffect(() => select(activeCategory), [activeCategory]);
+	const [expanded, expand] = useState(true);
+	const groups = themeSections(results ?? allThemes(p.customThemes));
+	const current = groups.find((group) => group.id === category)!;
+	const grid = useRef<HTMLDivElement>(null);
+
+	// Keep the chosen palette in view when reopening a long category.
+	useLayoutEffect(() => {
+		const list = grid.current;
+		if (!list) return;
+		const selected = list.querySelector<HTMLElement>('[aria-pressed="true"]');
+		list.scrollTop =
+			selected && selected.offsetTop + selected.offsetHeight > list.clientHeight
+				? selected.offsetTop - (list.clientHeight - selected.offsetHeight) / 2
+				: 0;
+	}, [category, expanded, results]);
+
+	const cards = (palettes: ThemeDef[], preview = false) => (
+		<div className={preview ? "themePreviews" : "themeGrid"}>
+			{palettes.map((t) => (
+				<ThemeButton key={t.id} t={t} p={p} set={set} preview={preview} />
+			))}
+		</div>
+	);
+
 	if (results)
 		return (
-			<div className="themeGrid">
-				{results.map((t) => (
-					<ThemeButton key={t.id} t={t} p={p} set={set} />
-				))}
+			<div className="themeSection">
+				{groups
+					.filter((group) => group.themes.length)
+					.map((group) => (
+						<div className="themeGroup" key={group.id}>
+							<h3>
+								{group.title} <small>{group.themes.length}</small>
+							</h3>
+							{cards(group.themes)}
+						</div>
+					))}
 			</div>
 		);
 
+	const previews = current.themes.slice(0, 3);
+	if (activeCategory === category && !previews.includes(active))
+		previews[2] = active;
 	return (
-		<div className="themeSection">
-			<div className="row galleryHeading">
-				<h3 className="grow">Color theme</h3>
-				<button
-					type="button"
-					aria-expanded={expanded}
-					onClick={() => expand(!expanded)}
-				>
-					{expanded
-						? "Hide gallery"
-						: `Browse all ${allThemes(p.customThemes).length} themes`}
-					<ChevronDown />
-				</button>
-			</div>
-			<div className="themePreviews">
-				{featured.map((id) => (
-					<ThemeButton
-						key={id}
-						t={themeFor(id, p.customThemes)}
-						p={p}
-						set={set}
-						preview
-					/>
-				))}
-			</div>
-			{expanded && (
-				<div className="themeGallery scroll">
-					<div className="row themeTabs">
-						{[
-							["all", "All"],
-							["dark", "Dark"],
-							["light", "Light"],
-							["holiday", "Holiday"],
-							["custom", `Custom (${p.customThemes.length})`],
-						].map(([id, label]) => (
-							<button
-								key={id}
-								type="button"
-								className={cat === id ? "selected" : ""}
-								aria-pressed={cat === id}
-								onClick={() => setCat(id)}
-							>
-								{label}
-							</button>
-						))}
-					</div>
-					{groups.map(({ title, themes }) => (
-						<div className="themeGroup" key={title}>
-							<h3>
-								{title} <small>{themes.length}</small>
-							</h3>
-							<div className="themeGrid">
-								{themes.map((t) => (
-									<ThemeButton key={t.id} t={t} p={p} set={set} />
-								))}
-							</div>
-						</div>
-					))}
-					{!groups.length && (
-						<small className="mutedEmpty">
-							Create or import your first theme in Custom themes.
-						</small>
-					)}
+		<div className={quick ? "quickPicker" : "themeSection"}>
+			{!quick && (
+				<div className="row galleryHeading">
+					<h3 className="grow">Color theme</h3>
+					<button
+						type="button"
+						aria-expanded={expanded}
+						onClick={() => expand(!expanded)}
+					>
+						{expanded ? "Show previews" : `Browse all ${current.themes.length}`}
+						<ChevronDown />
+					</button>
 				</div>
+			)}
+			<fieldset className="themeTabs" aria-label="Theme categories">
+				{groups.map(({ id, title, themes }) => (
+					<button
+						key={id}
+						type="button"
+						className={category === id ? "selected" : ""}
+						aria-pressed={category === id}
+						onClick={() => select(id)}
+					>
+						{title}
+						{!quick && <small>{themes.length}</small>}
+					</button>
+				))}
+			</fieldset>
+			{expanded ? (
+				<div
+					ref={grid}
+					className={quick ? "quickThemes scroll" : "themeGallery scroll"}
+				>
+					{cards(current.themes)}
+				</div>
+			) : (
+				cards(previews, true)
 			)}
 		</div>
 	);
 }
 
 /** One theme as a small swatch with its name; used in Settings and quick themes. */
-export function ThemeButton({
+function ThemeButton({
 	t,
 	p,
 	set,
@@ -182,20 +192,21 @@ export function ThemeButton({
 			className={preview ? "themeCard" : "themeChip"}
 			aria-pressed={active}
 			title={t.name}
-			onClick={() =>
-				set({
-					theme: t.id,
-					accent: t.accent,
-				})
-			}
+			onClick={() => set({ theme: t.id, accent: t.accent })}
 		>
 			{preview ? (
 				<ThemePreview t={t} />
 			) : (
 				<i aria-hidden="true" style={{ background: t.bg, borderColor: t.edge }}>
 					<b style={{ background: t.accent }} />
-					<b style={{ background: "#" + t.tokens[1] }} />
+					<b
+						style={{ background: "#" + (t.scene ? t.tokens[4] : t.tokens[1]) }}
+					/>
 					<b style={{ background: "#" + t.tokens[2] }} />
+					<b
+						style={{ background: "#" + (t.scene ? t.tokens[6] : t.tokens[0]) }}
+					/>
+					<b style={{ background: "#" + t.tokens[3] }} />
 				</i>
 			)}
 			<span>{t.name}</span>
@@ -252,6 +263,58 @@ export function AccentPicker({ p, set }: Props) {
 	);
 }
 
+const glassModes = [
+	["solid", "Solid", Square],
+	["transparent", "Transparent", Blend],
+	["frosted", "Frosted", Snowflake],
+] as const;
+
+export function GlassModes({
+	p,
+	set,
+	desktopBlurAvailable,
+	quick = false,
+}: Props & { desktopBlurAvailable: boolean | null; quick?: boolean }) {
+	const { mode, wallpaper, nativeFrost } = glassState(p);
+	const warning = p.perfMode
+		? "Performance mode pauses blur."
+		: nativeFrost && desktopBlurAvailable === false
+			? "Desktop blur unavailable. Use a wallpaper for in-app blur."
+			: "";
+	const source = wallpaper ? "wallpaper" : "desktop";
+	const hint =
+		mode === "solid"
+			? `Lower window opacity to reveal your ${source}.`
+			: nativeFrost
+				? "Your desktop controls the blur strength."
+				: `Showing your ${source} behind the workspace.`;
+	return (
+		<div className="glassChoice">
+			{!quick && (
+				<div>
+					<h3>Glass &amp; transparency</h3>
+					<small role="status">{warning || hint}</small>
+				</div>
+			)}
+			<fieldset className="themeTabs glassModes" aria-label="Window style">
+				{glassModes.map(([id, label, Icon]) => (
+					<button
+						key={id}
+						type="button"
+						className={mode === id ? "selected" : ""}
+						aria-pressed={mode === id}
+						disabled={id === "frosted" && p.perfMode}
+						onClick={() => set(glassModePatch(p, id))}
+					>
+						<Icon /> {label}
+					</button>
+				))}
+			</fieldset>
+			{quick && warning && <small role="status">{warning}</small>}
+		</div>
+	);
+}
+
 export function WallpaperPicker({ p, set, notify }: Props) {
 	const [urlDraft, setUrlDraft] = useState(
 		p.bgImage.startsWith("http") ? p.bgImage : "",
@@ -259,7 +322,9 @@ export function WallpaperPicker({ p, set, notify }: Props) {
 
 	function enableBackdrop(patch: Partial<Prefs>) {
 		const next: Partial<Prefs> = { ...patch };
-		if (p.surfaceOpacity >= 99) {
+		if (patch.bgMode === "image" && !(patch.bgImage ?? p.bgImage).trim()) {
+			next.surfaceOpacity = 100;
+		} else if (p.surfaceOpacity >= 99) {
 			next.surfaceOpacity = 84;
 		}
 		set(next);
@@ -392,16 +457,28 @@ export function ThemeExtensionsPanel({ p, set, notify }: Props) {
 	const current = themeFor(p.theme, p.customThemes);
 	const [name, setName] = useState("My Theme");
 	const [light, setLight] = useState(!!current.light);
-	const [bg, setBg] = useState(current.bg);
-	const [bar, setBar] = useState(current.bar);
-	const [panel, setPanel] = useState(current.panel);
-	const [edge, setEdge] = useState(current.edge);
-	const [fg, setFg] = useState(current.fg);
-	const [accent, setAccent] = useState(p.accent);
-	const [kw, setKw] = useState("#" + current.tokens[0]);
-	const [fn, setFn] = useState("#" + current.tokens[1]);
-	const [str, setStr] = useState("#" + current.tokens[2]);
-	const [cmt, setCmt] = useState("#" + current.tokens[5]);
+	const [scene, chooseScene] = useState<Scene | "">(current.scene ?? "");
+	const [colors, change] = useState({
+		Canvas: current.bg,
+		Sidebar: current.bar,
+		Panels: current.panel,
+		Borders: current.edge,
+		Hover: current.hover,
+		Text: current.fg,
+		"Muted text": current.muted,
+		Accent: p.accent,
+		Selection: current.selection ?? p.accent,
+		Keywords: "#" + current.tokens[0],
+		Functions: "#" + current.tokens[1],
+		Strings: "#" + current.tokens[2],
+		"Built-ins": "#" + current.tokens[3],
+		Numbers: "#" + current.tokens[4],
+		Comments: "#" + current.tokens[5],
+		Variables: "#" + current.tokens[6],
+		Types: current.types ?? "#" + current.tokens[3],
+		Properties: current.properties ?? "#" + current.tokens[6],
+		Constants: current.constants ?? "#" + current.tokens[4],
+	});
 	const [importText, setImportText] = useState("");
 
 	function saveNewTheme() {
@@ -415,23 +492,28 @@ export function ThemeExtensionsPanel({ p, set, notify }: Props) {
 			name: name.trim() || "Custom Theme",
 			category: "custom",
 			light,
-			accent,
-			bg,
-			bar,
-			panel,
-			edge,
-			hover: light ? "#e8ecf4" : "#242733",
-			muted: light ? "#697386" : "#8f96a8",
-			fg,
+			scene: scene || undefined,
+			accent: colors.Accent,
+			bg: colors.Canvas,
+			bar: colors.Sidebar,
+			panel: colors.Panels,
+			edge: colors.Borders,
+			hover: colors.Hover,
+			muted: colors["Muted text"],
+			fg: colors.Text,
+			selection: colors.Selection,
+			types: colors.Types,
+			properties: colors.Properties,
+			constants: colors.Constants,
 			bright: light ? "#0f1420" : "#ffffff",
 			tokens: [
-				kw.replace("#", ""),
-				fn.replace("#", ""),
-				str.replace("#", ""),
-				current.tokens[3],
-				current.tokens[4],
-				cmt.replace("#", ""),
-				fg.replace("#", ""),
+				colors.Keywords.slice(1),
+				colors.Functions.slice(1),
+				colors.Strings.slice(1),
+				colors["Built-ins"].slice(1),
+				colors.Numbers.slice(1),
+				colors.Comments.slice(1),
+				colors.Variables.slice(1),
 			],
 		};
 		set({
@@ -462,7 +544,7 @@ export function ThemeExtensionsPanel({ p, set, notify }: Props) {
 
 	async function exportCurrent() {
 		try {
-			await io.copy(JSON.stringify(current, null, 2));
+			await io.copy(JSON.stringify({ ...current, accent: p.accent }, null, 2));
 			notify?.(`Copied "${current.name}" JSON to clipboard`, "Success");
 		} catch (e) {
 			notify?.(String(e).replace(/^Error: /, ""), "Error");
@@ -508,26 +590,25 @@ export function ThemeExtensionsPanel({ p, set, notify }: Props) {
 						</button>
 					</div>
 				</div>
+				<label className="option">
+					Live background
+					<select
+						value={scene}
+						onChange={(e) => chooseScene(e.target.value as Scene | "")}
+					>
+						<option value="">None</option>
+						{scenes.map((id) => (
+							<option key={id}>{id}</option>
+						))}
+					</select>
+				</label>
 				<div className="colorGrid">
-					{(
-						[
-							["Canvas", bg, setBg],
-							["Sidebar", bar, setBar],
-							["Panels", panel, setPanel],
-							["Borders", edge, setEdge],
-							["Text", fg, setFg],
-							["Accent", accent, setAccent],
-							["Keywords", kw, setKw],
-							["Calls", fn, setFn],
-							["Strings", str, setStr],
-							["Comments", cmt, setCmt],
-						] as [string, string, (v: string) => void][]
-					).map(([label, val, onChange]) => (
+					{Object.entries(colors).map(([label, val]) => (
 						<label key={label} className="colorChip">
 							<input
 								type="color"
 								value={val.slice(0, 7)}
-								onChange={(e) => onChange(e.target.value)}
+								onChange={(e) => change({ ...colors, [label]: e.target.value })}
 							/>
 							<span>{label}</span>
 						</label>

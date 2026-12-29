@@ -1,0 +1,122 @@
+.workspace .crumb .paneClose {
+	display: inline-grid;
+	flex: none;
+	place-items: center;
+	padding: 0;
+	width: 23px;
+	height: 22px;
+	color: var(--muted);
+}
+.workspace .crumb .paneClose:hover {
+	color: var(--ink);
+	background: var(--tint);
+}
+.workspace .filter {
+	min-width: 0;
+}
+.workspace .filter select {
+	max-width: min(30%, 180px);
+	min-width: 86px;
+	height: 24px;
+	padding-inline: 5px;
+	background: var(--panel);
+	border: 1px solid var(--edge);
+	border-radius: var(--radius-sm);
+	font-size: 11px;
+	color: var(--fg);
+}
+.workspace .filter input {
+	flex: 1;
+}
+.workspace .tools .pauseFeed {
+	display: inline-flex;
+}
+.workspace .tools .pauseFeed[aria-pressed="true"] {
+	width: auto;
+	padding: 0 6px;
+	gap: 4px;
+	color: var(--ink);
+	background: var(--tint);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+main .messages .line .logSource,
+main .messages .line .logJump {
+	height: 20px;
+	font: inherit;
+	font-size: 11px;
+	color: var(--muted);
+	padding: 0 3px;
+	text-align: left;
+	justify-content: flex-start;
+}
+main .messages .line .logSource {
+	display: block;
+	width: 11ch;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	flex: none;
+}
+main .messages .line .logJump {
+	color: var(--ink);
+	max-width: 35%;
+	overflow: hidden;
+}
+main .messages .line :is(.logSource, .logJump):hover {
+	background: var(--tint);
+	color: var(--ink);
+}
+.workspace .messages .line > b {
+	max-width: 24%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+@container (max-width: 780px) {
+	.workspace .views em,
+	.workspace .clearBtn span {
+		display: none;
+	}
+	.workspace .views > button {
+		padding-inline: 5px;
+	}
+}
+@container (max-width: 660px) {
+	.workspace .views > button svg,
+	.workspace .views .tools i,
+	.workspace .pauseFeed span {
+		display: none;
+	}
+	.workspace .views .tools {
+		gap: 0;
+	}
+	.workspace .tools button.clearBtn {
+		width: 24px;
+		padding: 0;
+		border: none;
+		background: transparent;
+	}
+	.workspace .views > button {
+		font-size: 11px;
+		padding-inline: 4px;
+	}
+}
+@container (max-width: 580px) {
+	main .messages .line .logSource,
+	.workspace .views .filter small,
+	.workspace .views .filter > svg {
+		display: none;
+	}
+	.workspace .views {
+		padding-inline: 4px;
+	}
+	.workspace .views > button {
+		padding-inline: 3px;
+	}
+	.workspace .views .tools button {
+		width: 22px;
+	}
+	.workspace .views .tools .pauseFeed[aria-pressed="true"] {
+		width: 22px;
+		padding: 0;
+	}
+}

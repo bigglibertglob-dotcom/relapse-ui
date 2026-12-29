@@ -1043,6 +1043,10 @@ article.workspace {
 	overflow: hidden;
 }
 
+.document .pane .monaco-editor {
+	outline: none;
+}
+
 .crumb {
 	gap: 4px;
 	height: 28px;
@@ -1548,7 +1552,7 @@ main .tabMenu button {
 	color: var(--muted);
 }
 .quickSlider span {
-	width: 92px;
+	width: 100px;
 	flex: none;
 }
 .quickSlider input {
@@ -1995,13 +1999,12 @@ main .themeCard .themePreview {
 	position: relative;
 }
 
-/* Shown while dragging Blur or Overlay opacity: neither changes the page itself */
+/* Menu settings preview over the controls while adjusting a slider. */
 .glassSample {
 	position: absolute;
-	right: calc(100% + 14px);
-	top: 50%;
-	translate: 0 -50%;
-	width: 210px;
+	right: 0;
+	bottom: calc(100% + 8px);
+	width: 182px;
 	padding: 14px 16px;
 	border: 1px solid var(--edge);
 	border-radius: var(--radius);
@@ -2105,15 +2108,148 @@ input:focus-visible ~ .glassSample {
 }
 
 .themeTabs {
-	gap: 4px;
+	min-width: 0;
+	margin: 0;
+	display: grid;
+	grid-template-columns: 1fr 1fr 1.2fr 1.45fr;
+	gap: 3px;
+	padding: 3px;
+	background: var(--bar-surface);
+	border: 1px solid var(--edge);
+	border-radius: var(--radius);
 	margin-bottom: 10px;
-	flex-wrap: wrap;
+	flex: none;
+}
+main .themeTabs button {
+	height: 29px;
+	font-size: 12px;
+	padding: 0 4px;
+	gap: 6px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--muted);
+}
+main .themeTabs button.selected {
+	color: var(--ink);
+	background: var(--tint);
+	font-weight: 600;
+}
+.themeTabs small {
+	font-size: 10px;
+	font-variant-numeric: tabular-nums;
+	color: inherit;
+	opacity: 0.85;
 }
 
-.themeTabs button {
-	height: 26px !important;
-	font-size: 11.5px !important;
-	padding: 0 10px !important;
+.glassPanel {
+	container: glass / inline-size;
+	margin-bottom: 20px;
+	padding: 14px 16px;
+	border: 1px solid var(--edge);
+	border-radius: var(--radius-lg);
+	background: color-mix(in srgb, var(--bar-surface) 55%, transparent);
+}
+.glassChoice {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	flex: none;
+}
+.glassChoice h3 {
+	margin: 0;
+	font-size: 13.5px;
+	font-weight: 650;
+	color: var(--bright);
+}
+.glassChoice small {
+	display: block;
+	color: var(--muted);
+	font-size: 11.5px;
+	line-height: 1.4;
+	margin-top: 4px;
+}
+.glassModes {
+	grid-template-columns: 1fr 1.4fr 1.1fr;
+	width: 340px;
+	margin: 0;
+}
+.glassControls {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 14px 24px;
+	margin-top: 14px;
+	padding-top: 14px;
+	border-top: 1px solid var(--edge);
+}
+.glassControls:has(#bgBlur) {
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.glassControls .option {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 8px;
+	border: none;
+	padding: 0;
+	font-size: 12px;
+	min-width: 0;
+}
+.glassControls .option input[type="range"] {
+	flex: 1;
+	width: 100%;
+	min-width: 0;
+}
+.glassControls code {
+	width: 48px;
+}
+.quickPop .glassChoice {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 2px;
+	border-top: 1px solid var(--edge);
+	padding-top: 10px;
+}
+.quickPop .glassModes {
+	width: auto;
+}
+@container glass (max-width: 660px) {
+	.glassControls:has(#bgBlur) {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.glassChoice {
+		flex-direction: column;
+		align-items: stretch;
+	}
+	.glassModes {
+		width: auto;
+	}
+	.glassControls {
+		column-gap: 14px;
+	}
+}
+@container glass (max-width: 440px) {
+	.glassControls {
+		grid-template-columns: 1fr;
+	}
+}
+.quickPicker {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+}
+main .quickPicker .themeTabs button {
+	font-size: 11.5px;
+	height: 26px;
+}
+.quickThemes,
+.themeGallery {
+	position: relative;
+}
+@container (max-width: 760px) {
+	.themeTabs small {
+		display: none;
+	}
 }
 
 .themeGroup + .themeGroup {

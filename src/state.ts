@@ -33,9 +33,20 @@ export type PluginMap = {
 
 export const defaults = {
 	// Appearance & Glass
-	theme: "Falcon",
-	accent: "#d93b60",
+	theme: "Relapse",
+	accent: "#ff6383",
+	filmGrain: false,
+	grainStrength: 25,
+	liveEffects: true,
+	liveStrength: 55,
+	menuBar: true,
+	tabWidth: 180,
+	tabClose: "always",
+	sidebarSide: "left",
+	statusBar: true,
+	shortcutHints: true,
 	surfaceOpacity: 100,
+	desktopBlur: true,
 	opacity: 94,
 	blur: 14,
 	radius: 8,
@@ -86,11 +97,12 @@ export const defaults = {
 	autoClose: true,
 
 	// Workspace & QOL
+	showHome: true,
 	restore: true,
 	sidebar: true,
 	output: true,
 	split: false,
-	width: 222,
+	width: 202,
 	height: 146,
 	limit: 10,
 	autoSave: "off",
@@ -130,6 +142,9 @@ export type Prefs = typeof defaults;
 
 export const ranges: Partial<Record<keyof Prefs, [number, number, number]>> = {
 	scale: [85, 115, 5],
+	grainStrength: [0, 100, 1],
+	liveStrength: [0, 100, 1],
+	tabWidth: [100, 280, 5],
 	radius: [0, 18, 1],
 	surfaceOpacity: [15, 100, 1],
 	opacity: [55, 100, 1],
@@ -145,6 +160,8 @@ export const ranges: Partial<Record<keyof Prefs, [number, number, number]>> = {
 };
 
 export const choices: Partial<Record<keyof Prefs, string[]>> = {
+	sidebarSide: ["left", "right"],
+	tabClose: ["hover", "always", "hidden"],
 	bgMode: ["none", "desktop", "preset", "image", "holiday"],
 	bgFit: ["cover", "contain", "repeat", "center"],
 	holidayIntensity: ["subtle", "normal", "festive"],
@@ -288,6 +305,9 @@ function readPrefs(
 		invalid("theme");
 		next.theme = defaults.theme;
 	}
+	// Older backups used the menu blur radius as the desktop on/off switch.
+	if (!("desktopBlur" in src) && "blur" in src && (!strict || "bgMode" in src))
+		next.desktopBlur = next.blur > 0;
 	return next;
 }
 
@@ -514,12 +534,42 @@ export const initial = [
 /** Clear panels need something behind them, so going below 100% shows the
  *  desktop when no background is set. */
 export function transparency(
-	p: Pick<Prefs, "bgMode">,
+	p: Pick<Prefs, "bgMode" | "bgImage">,
 	surfaceOpacity: number,
 ): Partial<Prefs> {
 	if (surfaceOpacity === 100 && p.bgMode === "desktop")
 		return { surfaceOpacity, bgMode: "none" };
-	if (surfaceOpacity < 100 && p.bgMode === "none")
+	if (
+		surfaceOpacity < 100 &&
+		(p.bgMode === "none" || (p.bgMode === "image" && p.bgImage?.trim() === ""))
+	)
 		return { surfaceOpacity, bgMode: "desktop" };
 	return { surfaceOpacity };
+}
+
+export type GlassMode = "solid" | "transparent" | "frosted";
+
+/** Window material is shared by every palette. Wallpaper blur is local;
+ * desktop blur is a compositor switch, independent of the menu radius. */
+export function glassState(p: Prefs) {
+	const wallpaper =
+		p.bgMode === "preset" ||
+		p.bgMode === "holiday" ||
+		(p.bgMode === "image" && !!p.bgImage.trim());
+	const desktop = p.bgMode === "desktop" && p.surfaceOpacity < 100;
+	const visible = desktop || (wallpaper && p.surfaceOpacity < 100);
+	const blur = !p.perfMode && (wallpaper ? p.bgBlur > 0 : p.desktopBlur);
+	const mode: GlassMode = !visible ? "solid" : blur ? "frosted" : "transparent";
+	return { mode, wallpaper, desktop, nativeFrost: desktop && blur };
+}
+
+export function glassModePatch(p: Prefs, mode: GlassMode): Partial<Prefs> {
+	if (mode === "solid") return transparency(p, 100);
+	const surfaceOpacity = p.surfaceOpacity < 100 ? p.surfaceOpacity : 76;
+	if (glassState(p).wallpaper)
+		return {
+			surfaceOpacity,
+			bgBlur: mode === "frosted" ? p.bgBlur || defaults.blur : 0,
+		};
+	return { bgMode: "desktop", surfaceOpacity, desktopBlur: mode === "frosted" };
 }

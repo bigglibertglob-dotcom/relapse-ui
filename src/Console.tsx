@@ -4,6 +4,10 @@ import {
 	CircleCheck,
 	CircleX,
 	Clock3,
+	Download,
+	Pause,
+	Play,
+	FileCode2,
 	Copy,
 	Info,
 	ListFilter,
@@ -18,10 +22,20 @@ import {
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import type { Issue } from "./state";
 
-export type Log = { time: string; msg: string; kind: string; source: string };
+import {
+	consoleText,
+	levels,
+	locationResolver,
+	visibleLogs,
+	type Log,
+	type SourceLocation,
+} from "./consoleTools";
 
 type Props = {
 	logs: Log[];
+	tabIds: string[];
+	openLocation: (location: SourceLocation) => void;
+	exportText: (text: string) => void;
 	issues: Issue[];
 	view: string;
 	select: (s: string) => void;
@@ -29,21 +43,17 @@ type Props = {
 	paused: boolean;
 	jump: (issue: Issue) => void;
 	copy: (s: string) => void;
-	clear: () => void;
+	clear: (entries: Log[]) => void;
 	max: boolean;
 	toggle: () => void;
 	close: () => void;
 };
 
-const levels: Record<string, string> = {
-	Info: "INFO",
-	Success: "OK",
-	Warning: "WARN",
-	Error: "ERR",
-};
-
 export const Console = memo(function Console({
-	logs,
+	logs: incoming,
+	tabIds,
+	openLocation,
+	exportText,
 	issues,
 	view,
 	select,
@@ -56,6 +66,17 @@ export const Console = memo(function Console({
 	toggle,
 	close,
 }: Props) {
+	const [snapshot, freeze] = useState<Log[] | null>(null);
+	const [source, chooseSource] = useState("");
+	const logs = snapshot ?? incoming;
+	const sources = useMemo(
+		() => Array.from(new Set(logs.map((l) => l.source))).sort(),
+		[logs],
+	);
+	const resolve = useMemo(() => locationResolver(tabIds), [tabIds]);
+	const pending = snapshot
+		? incoming.filter((l) => l.id > (snapshot.at(-1)?.id ?? 0)).length
+		: 0;
 	const [filter, query] = useState(""),
 		[searching, search] = useState(false),
 		[time, timestamps] = useState(true),
@@ -68,58 +89,50 @@ export const Console = memo(function Console({
 		if (searching) input.current?.focus();
 	}, [searching]);
 
-	const errCount = useMemo(
+	const problemErrCount = useMemo(
 		() => issues.filter((i) => i.error).length,
 		[issues],
 	);
-	const warnCount = issues.length - errCount;
+	const problemWarnCount = issues.length - problemErrCount;
+
+	const warnCount =
+		problemWarnCount + logs.filter((l) => l.kind === "Warning").length;
+	const errCount =
+		problemErrCount + logs.filter((l) => l.kind === "Error").length;
 
 	const needle = filter.trim().toLowerCase();
 
 	const events = useMemo(
-		() =>
-			logs.filter(
-				(l) =>
-					(view === "Output" || view === l.kind + "s") &&
-					(!needle ||
-						(l.time + " " + l.kind + " " + l.source + " " + l.msg)
-							.toLowerCase()
-							.includes(needle)),
-			),
-		[logs, view, needle],
+		() => visibleLogs(logs, view, source, needle),
+		[logs, view, source, needle],
+	);
+	const locations = useMemo(
+		() => events.map((l) => resolve(l.msg)),
+		[events, resolve],
 	);
 
 	const results = useMemo(
 		() =>
 			issues.filter(
 				(i) =>
-					(view === "Problems" || view === (i.error ? "Errors" : "Warnings")) &&
+					(view === "Problems" ||
+						(!source && view === (i.error ? "Errors" : "Warnings"))) &&
 					(!needle ||
 						(filename + " " + i.message + " " + i.line)
 							.toLowerCase()
 							.includes(needle)),
 			),
-		[issues, view, filename, needle],
+		[issues, view, filename, needle, source],
 	);
 
 	const total = events.length + results.length;
 
-	function copyView() {
-		copy(
-			[
-				...events.map((l) =>
-					[time ? l.time : "", levels[l.kind], l.source + ":", l.msg]
-						.filter(Boolean)
-						.join(" "),
-				),
-				...results.map(
-					(i) => filename + " (" + i.line + "," + i.col + ") " + i.message,
-				),
-			].join("\n"),
-		);
+	function text() {
+		return consoleText(events, results, filename, time);
 	}
 
 	function reset() {
+		chooseSource("");
 		query("");
 		search(false);
 		filterButton.current?.focus();
@@ -127,85 +140,125 @@ export const Console = memo(function Console({
 
 	useEffect(() => {
 		const el = list.current;
-		if (el && follow && view === "Output") el.scrollTop = el.scrollHeight;
-	}, [logs, follow, view, filter]);
+		if (el && follow && view !== "Problems") el.scrollTop = el.scrollHeight;
+	}, [logs, follow, view, filter, source]);
 
 	return (
 		<>
 			<div className="row views">
-				{!searching && (
-					<>
-						<button
-							type="button"
-							className={view === "Problems" ? "active" : ""}
-							aria-pressed={view === "Problems"}
-							onClick={() => select("Problems")}
-						>
-							<CircleAlert />
-							Problems
-							<em className={errCount ? "Error" : warnCount ? "Warning" : ""}>
-								{errCount}/{warnCount}
-							</em>
-						</button>
-						<button
-							type="button"
-							className={view === "Output" ? "active" : ""}
-							aria-pressed={view === "Output"}
-							onClick={() => select("Output")}
-						>
-							<Terminal />
-							Output
-							{logs.length > 0 && <em>{logs.length}</em>}
-						</button>
-						<button
-							type="button"
-							className={view === "Warnings" ? "active" : ""}
-							aria-pressed={view === "Warnings"}
-							onClick={() => select("Warnings")}
-						>
-							Warnings
-							{warnCount > 0 && <em className="Warning">{warnCount}</em>}
-						</button>
-						<button
-							type="button"
-							className={view === "Errors" ? "active" : ""}
-							aria-pressed={view === "Errors"}
-							onClick={() => select("Errors")}
-						>
-							Errors
-							{errCount > 0 && <em className="Error">{errCount}</em>}
-						</button>
-					</>
+				<button
+					type="button"
+					className={view === "Problems" ? "active" : ""}
+					aria-pressed={view === "Problems"}
+					onClick={() => {
+						reset();
+						select("Problems");
+					}}
+				>
+					<CircleAlert />
+					Problems
+					<em>
+						{problemErrCount}/{problemWarnCount}
+					</em>
+				</button>
+				<button
+					type="button"
+					className={view !== "Problems" ? "active" : ""}
+					aria-pressed={view !== "Problems"}
+					onClick={() => select("Output")}
+				>
+					<Terminal />
+					Output<em>{logs.length}</em>
+				</button>
+				<div className="grow" />
+				{view !== "Problems" && (
+					<div className="severity row">
+						{["Output", "Warnings", "Errors"].map((key) => (
+							<button
+								type="button"
+								key={key}
+								title={
+									key === "Output"
+										? "All messages"
+										: key + " · " + (key === "Warnings" ? warnCount : errCount)
+								}
+								aria-pressed={view === key}
+								onClick={() => select(key)}
+							>
+								{key === "Output" ? "All" : key}
+							</button>
+						))}
+					</div>
 				)}
-				{searching ? (
-					<label className="filter row grow">
-						<ListFilter />
-						<input
-							ref={input}
-							aria-label={`Filter ${view.toLowerCase()}`}
-							placeholder={"Filter " + view.toLowerCase()}
-							value={filter}
-							onChange={(e) => query(e.target.value)}
+				<div className="filter row">
+					{view !== "Problems" && (searching || source) && (
+						<select
+							aria-label="Filter by source"
+							value={source}
+							onChange={(e) => chooseSource(e.target.value)}
 							onKeyDown={(e) => {
 								if (e.key === "Escape") reset();
 							}}
-						/>
-						<small role="status">{total} matches</small>
-					</label>
-				) : (
-					<div className="grow" />
-				)}
+						>
+							<option value="">All sources</option>
+							{source && !sources.includes(source) && <option>{source}</option>}
+							{sources.map((name) => (
+								<option key={name}>{name}</option>
+							))}
+						</select>
+					)}
+					<Search />
+					<input
+						ref={input}
+						aria-label={`Filter ${view.toLowerCase()}`}
+						placeholder="Filter…"
+						value={filter}
+						onChange={(e) => query(e.target.value)}
+						onKeyDown={(e) => {
+							if (e.key === "Escape") reset();
+						}}
+					/>
+					{(source || filter) && <small role="status">{total}</small>}
+					{(view !== "Problems" || filter) && (
+						<button
+							type="button"
+							ref={filterButton}
+							title={
+								searching || source || filter
+									? "Reset filter"
+									: "Filter by source"
+							}
+							onClick={() =>
+								searching || source || filter ? reset() : search(true)
+							}
+						>
+							{searching || source || filter ? <X /> : <ListFilter />}
+						</button>
+					)}
+				</div>
 				<div className="tools row">
-					<button
-						type="button"
-						ref={filterButton}
-						title={searching ? "Close filter" : "Filter messages"}
-						onClick={() => (searching ? reset() : search(true))}
-					>
-						{searching ? <X /> : <Search />}
-					</button>
 					{view !== "Problems" && (
 						<>
+							<button
+								type="button"
+								className="pauseFeed"
+								title={
+									snapshot
+										? `Resume messages · ${pending} new`
+										: "Pause messages"
+								}
+								aria-pressed={!!snapshot}
+								onClick={() => freeze(snapshot ? null : incoming)}
+							>
+								{snapshot ? (
+									<>
+										<Play />
+										<span>{pending ? `+${pending}` : "Paused"}</span>
+									</>
+								) : (
+									<Pause />
+								)}
+							</button>
 							<button
 								type="button"
 								title="Show timestamps"
@@ -228,17 +281,29 @@ export const Console = memo(function Console({
 						type="button"
 						title="Copy visible messages"
 						disabled={!total}
-						onClick={copyView}
+						onClick={() => copy(text())}
 					>
 						<Copy />
+					</button>
+					<button
+						type="button"
+						title="Save visible messages as text"
+						disabled={!total}
+						onClick={() => exportText(text())}
+					>
+						<Download />
 					</button>
 					{view !== "Problems" && (
 						<button
 							type="button"
 							className="clearBtn"
-							title="Clear output"
-							disabled={!logs.length}
-							onClick={clear}
+							title={
+								snapshot
+									? "Resume before clearing"
+									: "Clear visible " + view.toLowerCase()
+							}
+							disabled={!events.length || !!snapshot}
+							onClick={() => clear(events)}
 						>
 							<Trash2 />
 							<span>Clear</span>
@@ -263,20 +328,41 @@ export const Console = memo(function Console({
 				onWheel={(e) => {
 					if (
 						e.deltaY < 0 &&
-						view === "Output" &&
+						view !== "Problems" &&
 						e.currentTarget.scrollHeight > e.currentTarget.clientHeight
 					)
 						auto(false);
 				}}
 			>
 				{events.map((l, i) => (
-					<div className={"line row kind-" + l.kind} key={i}>
+					<div className={"line row kind-" + l.kind} key={l.id}>
 						{time && <time>{l.time}</time>}
 						<span className={"level " + l.kind}>
 							{levels[l.kind] ?? l.kind}
 						</span>
-						<b>{l.source}</b>
+						<button
+							type="button"
+							className="logSource"
+							title={"Filter by " + l.source}
+							onClick={() => {
+								chooseSource(l.source);
+								search(true);
+							}}
+						>
+							{l.source}
+						</button>
 						<div>{l.msg}</div>
+						{locations[i] && (
+							<button
+								className="logJump"
+								title={`Go to ${locations[i].id} at line ${locations[i].line}`}
+								type="button"
+								onClick={() => openLocation(locations[i]!)}
+							>
+								<FileCode2 />
+								{locations[i].label}
+							</button>
+						)}
 					</div>
 				))}
 				{results.map((i, k) => (
@@ -300,20 +386,20 @@ export const Console = memo(function Console({
 				))}
 				{!total && (
 					<div className="blank row">
-						{filter ? (
+						{filter || source ? (
 							<Search />
 						) : view === "Output" ? (
 							<Terminal />
-						) : paused ? (
+						) : view === "Problems" && paused ? (
 							<Info />
 						) : (
 							<CircleCheck />
 						)}
-						{filter
+						{filter || source
 							? "No matching messages"
 							: view === "Output"
-								? "Output cleared"
-								: paused
+								? "Script output will appear here."
+								: view === "Problems" && paused
 									? "Syntax checks inactive"
 									: "No " + view.toLowerCase() + " reported"}
 					</div>

@@ -1,6 +1,6 @@
 {
-  "productName": "Relapse",
-  "identifier": "dev.strata.workspace",
+  "productName": "Relapse BETA UI",
+  "identifier": "dev.strata.workspace.beta",
   "version": "1.0.0",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -11,7 +11,7 @@
   "app": {
     "windows": [
       {
-        "title": "Relapse",
+        "title": "Relapse BETA UI",
         "width": 1300,
         "height": 820,
         "minWidth": 770,

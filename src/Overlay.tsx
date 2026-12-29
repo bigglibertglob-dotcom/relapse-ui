@@ -173,7 +173,7 @@ export function Overlay({ modal, close }: { modal: Modal; close: () => void }) {
 					placeholder={
 						"title" in modal
 							? modal.placeholder || modal.title
-							: "Search commands and files…"
+							: "Search commands, files and themes…"
 					}
 					value={q}
 					onChange={(e) => {
@@ -182,7 +182,11 @@ export function Overlay({ modal, close }: { modal: Modal; close: () => void }) {
 					}}
 					onKeyDown={(e) => {
 						if (e.nativeEvent.isComposing) return;
-						if (e.key === "Enter") submit();
+						if (e.key === "Enter") {
+							// WebKit restores Monaco focus while the dialog is closing.
+							e.preventDefault();
+							submit();
+						}
 						if (palette && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
 							e.preventDefault();
 							index(
